@@ -1,0 +1,130 @@
+/* Subtle, purposeful motion respecting reduced-motion preferences */
+
+@keyframes ambientDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -16px, 0) scale(1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes floatSheetSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--sheet-rot, -3deg));
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(calc(var(--sheet-rot, -3deg) + 1.2deg));
+  }
+}
+
+@keyframes previewFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes heroEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.hero-stagger-1 {
+  animation: heroEnter 520ms var(--ease-out) both;
+}
+
+.hero-stagger-2 {
+  animation: heroEnter 560ms var(--ease-out) 80ms both;
+}
+
+.hero-stagger-3 {
+  animation: heroEnter 560ms var(--ease-out) 160ms both;
+}
+
+.hero-stagger-4 {
+  animation: heroEnter 560ms var(--ease-out) 240ms both;
+}
+
+.hero-stagger-5 {
+  animation: heroEnter 560ms var(--ease-out) 300ms both;
+}
+
+.hero-preview-enter {
+  animation: heroEnter 680ms var(--ease-out) 160ms both;
+}
+
+.hero-preview-float {
+  animation: previewFloat 8s ease-in-out 900ms infinite;
+}
+
+.live-dot {
+  animation: softPulse 2.4s ease-in-out infinite;
+}
+
+/* Scroll-triggered reveals: content stays visible if JS disabled; subtle slide-up when observed */
+[data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition:
+    opacity 500ms var(--ease-out),
+    transform 500ms var(--ease-out);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+[data-reveal].is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .hero-ambient-orb,
+  .floating-doc,
+  .hero-preview-float,
+  .live-dot,
+  .hero-stagger-1,
+  .hero-stagger-2,
+  .hero-stagger-3,
+  .hero-stagger-4,
+  .hero-stagger-5,
+  .hero-preview-enter {
+    animation: none !important;
+  }
+
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .btn {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+}

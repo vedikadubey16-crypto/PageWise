@@ -1,0 +1,278 @@
+"""Document upload, status, listing, replacement, and deletion routes."""
+
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
+
+from backend.config import get_settings
+from backend.dependencies import get_owned_document, require_session_id
+from backend.models.schemas import (
+    DeleteDocumentResponse,
+    DocumentListResponse,
+    DocumentMetadata,
+    DocumentStatus,
+)
+from backend.services.embedding_manager import get_embedding_manager
+from backend.services.pdf_processor import PDFProcessingError, extract_and_chunk_pdf
+from backend.services.session_store import get_session_store
+from backend.services.vector_store import get_vector_store
+from backend.utils.text_utils import sanitize_filename
+
+router = APIRouter(prefix="/api/documents", tags=["documents"])
+
+
+def _validate_pdf_upload(filename: str, content: bytes) -> str:
+    """Validate uploaded PDF extension, magic bytes, and size limit."""
+    settings = get_settings()
+    clean_name = sanitize_filename(filename)
+    if not clean_name.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF files (.pdf) are supported.",
+        )
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded PDF file is empty.",
+        )
+    max_bytes = settings.max_upload_size_mb * 1024 * 1024
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"PDF exceeds the {settings.max_upload_size_mb} MB limit.",
+        )
+    if not content.lstrip()[:5].startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File content does not appear to be a valid PDF.",
+        )
+    return clean_name
+
+
+def process_document_pipeline(
+    session_id: str,
+    document_id: str,
+    pdf_path: Path,
+    filename: str,
+) -> DocumentMetadata:
+    """Run extraction, cleaning, chunking, embedding, and ChromaDB indexing."""
+    store = get_session_store()
+    vector_store = get_vector_store()
+    embedder = get_embedding_manager()
+
+    doc = store.get_document(session_id, document_id)
+    if doc is None:
+        raise RuntimeError(f"Document {document_id} missing from session store.")
+
+    try:
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.EXTRACTING,
+                "status_message": "Extracting and cleaning PDF text...",
+                "error_detail": None,
+            }
+        )
+        store.upsert_document(doc)
+
+        extraction = extract_and_chunk_pdf(
+            pdf_path=pdf_path,
+            session_id=session_id,
+            document_id=document_id,
+            document_name=filename,
+        )
+
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.CHUNKING,
+                "status_message": f"Prepared {len(extraction.chunks)} chunks across {extraction.page_count} pages.",
+                "page_count": extraction.page_count,
+                "chunk_count": len(extraction.chunks),
+                "pdf_title": extraction.pdf_title,
+                "pdf_author": extraction.pdf_author,
+            }
+        )
+        store.upsert_document(doc)
+
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.EMBEDDING,
+                "status_message": "Generating embeddings and indexing in ChromaDB...",
+            }
+        )
+        store.upsert_document(doc)
+
+        embeddings = embedder.embed_documents([c.text for c in extraction.chunks])
+        vector_store.upsert_chunks(extraction.chunks, embeddings)
+
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.INDEXED,
+                "status_message": "Ready for Q&A, summarization, and concept extraction.",
+                "processed_at": datetime.now(timezone.utc),
+            }
+        )
+        return store.upsert_document(doc)
+
+    except PDFProcessingError as exc:
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.FAILED,
+                "status_message": "PDF processing failed.",
+                "error_detail": str(exc),
+            }
+        )
+        return store.upsert_document(doc)
+    except Exception as exc:
+        doc = doc.model_copy(
+            update={
+                "status": DocumentStatus.FAILED,
+                "status_message": "Unexpected error while indexing PDF.",
+                "error_detail": str(exc),
+            }
+        )
+        return store.upsert_document(doc)
+
+
+@router.post(
+    "/upload",
+    response_model=DocumentMetadata,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_document(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    process_async: bool = Query(default=True),
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Upload a PDF and index it into the current session's ChromaDB partition."""
+    content = await file.read()
+    clean_name = _validate_pdf_upload(file.filename or "document.pdf", content)
+
+    document_id = uuid4().hex
+    store = get_session_store()
+    pdf_path = store.save_pdf_bytes(session_id, document_id, content)
+
+    initial_doc = DocumentMetadata(
+        document_id=document_id,
+        session_id=session_id,
+        filename=clean_name,
+        file_size_bytes=len(content),
+        status=DocumentStatus.PENDING,
+        status_message="Uploaded. Queued for text extraction and indexing...",
+    )
+    store.upsert_document(initial_doc)
+
+    if process_async:
+        background_tasks.add_task(
+            process_document_pipeline,
+            session_id,
+            document_id,
+            pdf_path,
+            clean_name,
+        )
+        return initial_doc
+
+    return process_document_pipeline(session_id, document_id, pdf_path, clean_name)
+
+
+@router.get("", response_model=DocumentListResponse)
+def list_documents(session_id: str = Depends(require_session_id)) -> DocumentListResponse:
+    """List all uploaded PDFs belonging to the current session."""
+    store = get_session_store()
+    return DocumentListResponse(
+        session_id=session_id,
+        documents=store.list_documents(session_id),
+    )
+
+
+@router.get("/{document_id}", response_model=DocumentMetadata)
+def get_document(
+    document_id: str,
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Get metadata for a specific document in the current session."""
+    return get_owned_document(session_id, document_id)
+
+
+@router.get("/{document_id}/status", response_model=DocumentMetadata)
+def get_document_status(
+    document_id: str,
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Poll processing status for an uploaded document."""
+    return get_owned_document(session_id, document_id)
+
+
+@router.put("/{document_id}/replace", response_model=DocumentMetadata)
+async def replace_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    process_async: bool = Query(default=True),
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Replace an existing PDF in the current session and re-index its chunks."""
+    existing = get_owned_document(session_id, document_id)
+    content = await file.read()
+    clean_name = _validate_pdf_upload(file.filename or existing.filename, content)
+
+    store = get_session_store()
+    vector_store = get_vector_store()
+
+    # Clear old vectors & chat history before indexing replacement PDF.
+    vector_store.delete_document_chunks(session_id, document_id)
+    store.clear_chat_history(session_id, document_id)
+    pdf_path = store.save_pdf_bytes(session_id, document_id, content)
+
+    reset_doc = DocumentMetadata(
+        document_id=document_id,
+        session_id=session_id,
+        filename=clean_name,
+        file_size_bytes=len(content),
+        status=DocumentStatus.PENDING,
+        status_message="Replacement uploaded. Re-indexing document...",
+    )
+    store.upsert_document(reset_doc)
+
+    if process_async:
+        background_tasks.add_task(
+            process_document_pipeline,
+            session_id,
+            document_id,
+            pdf_path,
+            clean_name,
+        )
+        return reset_doc
+
+    return process_document_pipeline(session_id, document_id, pdf_path, clean_name)
+
+
+@router.delete("/{document_id}", response_model=DeleteDocumentResponse)
+def delete_document(
+    document_id: str,
+    session_id: str = Depends(require_session_id),
+) -> DeleteDocumentResponse:
+    """Delete a PDF, its session metadata, chat history, and ChromaDB chunks."""
+    get_owned_document(session_id, document_id)
+    store = get_session_store()
+    vector_store = get_vector_store()
+
+    removed_chunks = vector_store.delete_document_chunks(session_id, document_id)
+    deleted = store.delete_document(session_id, document_id)
+
+    return DeleteDocumentResponse(
+        document_id=document_id,
+        deleted=deleted,
+        message=f"Document deleted along with {removed_chunks} indexed chunks.",
+    )

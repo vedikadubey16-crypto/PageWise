@@ -1,0 +1,53 @@
+/* Design tokens for PageWise public landing page */
+
+:root {
+  /* Surfaces */
+  --bg-page: #ffffff;
+  --bg-lavender: #f7f5ff;
+  --bg-lavender-soft: #faf9ff;
+  --bg-surface: #ffffff;
+  --bg-muted: #f8fafc;
+  --bg-tint: #f3efff;
+
+  /* Typography */
+  --text-navy: #0f172a;
+  --text-charcoal: #1e293b;
+  --text-body: #475569;
+  --text-muted: #64748b;
+
+  /* Brand & Accents */
+  --violet-700: #5b21b6;
+  --violet-600: #6d28d9;
+  --violet-500: #7c3aed;
+  --violet-100: #ede9fe;
+  --violet-50: #f5f3ff;
+  --indigo-900: #1e1b4b;
+  --indigo-800: #312e81;
+
+  /* Status */
+  --success-bg: #ecfdf5;
+  --success-text: #047857;
+  --success-border: #a7f3d0;
+
+  /* Borders & Elevation */
+  --border-subtle: #e5e7eb;
+  --border-lavender: #e4dff7;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -4px rgba(109, 40, 217, 0.06);
+  --shadow-lg: 0 24px 56px -14px rgba(15, 23, 42, 0.13), 0 8px 24px -8px rgba(109, 40, 217, 0.09);
+
+  /* Fonts */
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Layout & Radii */
+  --container-max: 1200px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --nav-height: 72px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

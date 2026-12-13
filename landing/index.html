@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PageWise — AI-Powered PDF Learning Assistant</title>
+    <meta
+      name="description"
+      content="PageWise helps you summarize, chat with, and understand any PDF document with grounded citations and key concept extraction."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
+    <link rel="stylesheet" href="/landing/assets/css/base.css" />
+    <link rel="stylesheet" href="/landing/assets/css/animations.css" />
+    <link rel="stylesheet" href="/landing/assets/css/sections.css" />
+  </head>
+  <body>
+    <!-- Sticky Navigation Bar -->
+    <header class="site-header" id="site-header">
+      <div class="container nav-inner">
+        <a href="/" class="brand-link" aria-label="PageWise Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              <path d="M8 7h8" />
+              <path d="M8 11h6" />
+            </svg>
+          </span>
+          <span>PageWise</span>
+        </a>
+
+        <nav aria-label="Primary navigation">
+          <ul class="nav-links">
+            <li class="nav-item">
+              <button
+                type="button"
+                class="nav-dropdown-trigger"
+                id="product-dropdown-btn"
+                aria-expanded="false"
+                aria-controls="product-dropdown-menu"
+              >
+                <span>Product</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <div class="nav-dropdown" id="product-dropdown-menu" role="menu">
+                <a href="#feature-summaries" class="dropdown-link" role="menuitem">
+                  <span class="dropdown-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6" />
+                      <path d="M16 13H8" />
+                      <path d="M16 17H8" />
+                    </svg>
+                  </span>
+                  <span>
+                    <span class="dropdown-title">AI PDF Summaries</span>
+                    <span class="dropdown-desc">Batch map-reduce summaries across sections.</span>
+                  </span>
+                </a>
+                <a href="#feature-chat" class="dropdown-link" role="menuitem">
+                  <span class="dropdown-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span>
+                    <span class="dropdown-title">Chat with Documents</span>
+                    <span class="dropdown-desc">Grounded Q&amp;A with exact page citations.</span>
+                  </span>
+                </a>
+                <a href="#feature-concepts" class="dropdown-link" role="menuitem">
+                  <span class="dropdown-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M12 2v4" />
+                      <path d="m16.2 7.8 2.9-2.9" />
+                      <path d="M18 12h4" />
+                      <path d="m16.2 16.2 2.9 2.9" />
+                      <path d="M12 18v4" />
+                      <path d="m4.9 19.1 2.9-2.9" />
+                      <path d="M2 12h4" />
+                      <path d="m4.9 4.9 2.9 2.9" />
+                    </svg>
+                  </span>
+                  <span>
+                    <span class="dropdown-title">Key Concepts</span>
+                    <span class="dropdown-desc">Topics, terminology, definitions, and takeaways.</span>
+                  </span>
+                </a>
+                <button type="button" class="dropdown-link" style="width:100%; border:0; background:transparent; text-align:left;" data-open-demo role="menuitem">
+                  <span class="dropdown-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="5 3 19 12 5 21 5 3" />
+                    </svg>
+                  </span>
+                  <span>
+                    <span class="dropdown-title">Interactive Demo</span>
+                    <span class="dropdown-desc">Preview the RAG pipeline step by step.</span>
+                  </span>
+                </button>
+              </div>
+            </li>
+            <li><a href="#features" class="nav-link">Features</a></li>
+            <li><a href="#how-it-works" class="nav-link">How It Works</a></li>
+            <li><a href="#pricing" class="nav-link">Pricing</a></li>
+          </ul>
+        </nav>
+
+        <div class="nav-actions">
+          <a href="/login" class="btn btn-ghost btn-sm" data-workspace-link>Sign In</a>
+          <a href="/login" class="btn btn-primary btn-sm" data-workspace-link>Get Started</a>
+        </div>
+
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          id="mobile-menu-toggle"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobile-drawer"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Mobile Navigation Drawer -->
+      <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+        <div class="mobile-drawer-links">
+          <a href="#product-features">Product</a>
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How It Works</a>
+          <a href="#pricing">Pricing</a>
+          <button type="button" data-open-demo>Watch Demo</button>
+        </div>
+        <div class="mobile-drawer-actions">
+          <a href="/login" class="btn btn-secondary btn-sm" data-workspace-link>Sign In</a>
+          <a href="/login" class="btn btn-primary btn-sm" data-workspace-link>Get Started</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero Section -->
+      <section class="hero-section" id="hero">
+        <div class="hero-bg-layer" aria-hidden="true">
+          <div class="hero-ambient-orb hero-ambient-orb--1"></div>
+          <div class="hero-ambient-orb hero-ambient-orb--2"></div>
+          <div class="floating-doc floating-doc--1">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div class="floating-doc floating-doc--2">
+            <span></span><span></span><span></span>
+          </div>
+          <div class="floating-doc floating-doc--3">
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div class="container hero-grid">
+          <!-- Left Column: Copy & CTAs -->
+          <div>
+            <div class="hero-eyebrow hero-stagger-1">
+              <span class="hero-eyebrow-dot" aria-hidden="true"></span>
+              <span>AI-POWERED PDF LEARNING ASSISTANT</span>
+            </div>
+
+            <h1 class="hero-title hero-stagger-2">
+              Turn Your PDFs Into <span class="hero-accent">Knowledge</span>.
+            </h1>
+
+            <p class="hero-description hero-stagger-3">
+              PageWise helps you summarize, chat with, and understand any document — faster, smarter, and better.
+            </p>
+
+            <div class="hero-cta-row hero-stagger-4">
+              <a href="/login" class="btn btn-primary btn-lg" data-workspace-link>
+                <span>Start Learning Free</span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </a>
+              <button type="button" class="btn btn-secondary btn-lg" data-open-demo>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none" />
+                </svg>
+                <span>Watch Demo</span>
+              </button>
+            </div>
+
+            <div class="hero-meta-strip hero-stagger-5">
+              <span class="hero-meta-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Grounded in your PDF
+              </span>
+              <span class="hero-meta-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Exact page references
+              </span>
+              <span class="hero-meta-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Session-isolated storage
+              </span>
+            </div>
+          </div>
+
+          <!-- Right Column: Realistic PageWise Product Preview -->
+          <div class="hero-preview-enter">
+            <div class="preview-window hero-preview-float" role="region" aria-label="PageWise Application Preview">
+              <div class="preview-chrome">
+                <div class="chrome-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="chrome-url">app.pagewise.ai / workspace</div>
+                <div class="chrome-badge">
+                  <span class="chrome-badge-dot live-dot" aria-hidden="true"></span>
+                  <span>Indexed</span>
+                </div>
+              </div>
+
+              <div class="preview-app-shell">
+                <!-- App Sidebar -->
+                <aside class="app-sidebar-mock" aria-label="Preview workspace navigation">
+                  <div>
+                    <div class="app-brand-mini">
+                      <span class="app-brand-mini-box">PW</span>
+                      <span class="app-brand-mini-text">PageWise</span>
+                    </div>
+                    <div class="app-nav-list">
+                      <button type="button" class="app-nav-btn is-active" data-preview-tab="dashboard">Dashboard</button>
+                      <button type="button" class="app-nav-btn" data-preview-tab="summary">Summary</button>
+                      <button type="button" class="app-nav-btn" data-preview-tab="chat">Chat with PDF</button>
+                      <button type="button" class="app-nav-btn" data-preview-tab="concepts">Key Concepts</button>
+                    </div>
+                  </div>
+                  <div class="app-sidebar-doc">
+                    <div class="app-sidebar-doc-label">ACTIVE DOCUMENT</div>
+                    <div class="app-sidebar-doc-name">Attention_Is_All_You_Need.pdf</div>
+                    <div style="color:#64748b; font-size:0.63rem; margin-top:2px;">15 pages • 42 chunks</div>
+                  </div>
+                </aside>
+
+                <!-- App Main Panel -->
+                <div class="app-main-mock">
+                  <div class="app-topbar-mock">
+                    <div class="app-search-mock">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                      </svg>
+                      <span>Search documents or ask a question...</span>
+                    </div>
+                    <span class="app-upload-pill">+ Upload PDF</span>
+                  </div>
+
+                  <!-- Preview Tab 1: Full Dashboard Overview (Default) -->
+                  <div data-preview-panel="dashboard">
+                    <div class="app-welcome-mock" style="margin-bottom:10px;">
+                      <div>
+                        <p class="app-welcome-title">Welcome to PageWise</p>
+                        <p class="app-welcome-sub">Session workspace ready • Strict document isolation active</p>
+                      </div>
+                    </div>
+
+                    <div class="app-panels-grid" style="margin-bottom:10px;">
+                      <div class="mock-card">
+                        <div class="mock-card-heading">
+                          <span>Upload PDF</span>
+                          <span style="font-size:0.62rem; color:#6d28d9;">PyMuPDF</span>
+                        </div>
+                        <div class="mock-dropzone">
+                          Drop PDF here or <strong>Browse</strong><br />
+                          <span style="font-size:0.61rem; color:#64748b;">Chunks &amp; embeds automatically</span>
+                        </div>
+                      </div>
+
+                      <div class="mock-card">
+                        <div class="mock-card-heading"><span>Recent Documents</span></div>
+                        <div class="mock-doc-row">
+                          <div style="min-width:0;">
+                            <div class="mock-doc-title">Attention_Is_All_You_Need.pdf</div>
+                            <div class="mock-doc-meta">15 pages • 42 chunks</div>
+                          </div>
+                          <span class="mock-ready-badge">Ready</span>
+                        </div>
+                        <div class="mock-doc-row">
+                          <div style="min-width:0;">
+                            <div class="mock-doc-title">Systems_Design_Primer.pdf</div>
+                            <div class="mock-doc-meta">28 pages • 76 chunks</div>
+                          </div>
+                          <span class="mock-ready-badge">Ready</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="mock-card" style="margin-bottom:10px;">
+                      <div class="mock-card-heading">
+                        <span>AI Summary Preview</span>
+                        <span class="mock-cite-tag">7 batches merged</span>
+                      </div>
+                      <p class="mock-summary-body">
+                        Proposes the Transformer architecture relying purely on self-attention mechanisms to model global token dependencies in parallel
+                        <span class="mock-cite-tag">Page 2</span> <span class="mock-cite-tag">Page 3</span>.
+                      </p>
+                    </div>
+
+                    <div class="mock-chat-box">
+                      <div class="mock-card-heading" style="margin-bottom:6px;">
+                        <span>Chat with PDF Preview</span>
+                        <span class="mock-cite-tag">Similarity 0.91</span>
+                      </div>
+                      <div class="mock-chat-q">Why does scaled dot-product attention divide by √d_k?</div>
+                      <div class="mock-chat-a">
+                        To prevent large dot products from pushing softmax into regions with vanishingly small gradients
+                        <span class="mock-cite-tag">Page 4</span>.
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Preview Tab 2: Summary -->
+                  <div data-preview-panel="summary" hidden>
+                    <div class="mock-card">
+                      <div class="mock-card-heading">
+                        <span>Chapter / Section-wise Summary</span>
+                        <span class="mock-cite-tag">Complete</span>
+                      </div>
+                      <p class="mock-summary-body" style="margin-bottom:8px;">
+                        <strong>Section 3.1 Encoder &amp; Decoder Stacks (Pages 2–3):</strong> Uses 6 stacked identical layers combining multi-head self-attention and position-wise feed-forward networks with residual connections.
+                      </p>
+                      <p class="mock-summary-body">
+                        <strong>Section 3.2 Attention Mechanism (Pages 3–5):</strong> Multi-head attention projects queries, keys, and values across 8 parallel heads to attend to multiple representation subspaces.
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Preview Tab 3: Chat -->
+                  <div data-preview-panel="chat" hidden>
+                    <div class="mock-chat-box">
+                      <div class="mock-card-heading"><span>Grounded Session Chat</span></div>
+                      <div class="mock-chat-q">How many attention heads are used in the base Transformer?</div>
+                      <div class="mock-chat-a" style="margin-bottom:8px;">
+                        The base model employs <strong>h = 8</strong> parallel attention heads, each with reduced dimension d_k = d_v = 64 <span class="mock-cite-tag">Page 5</span>.
+                      </div>
+                      <div class="mock-chat-q">Does the paper mention medical trial results?</div>
+                      <div class="mock-chat-a">
+                        The uploaded document does not contain sufficient information to answer this question.
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Preview Tab 4: Key Concepts -->
+                  <div data-preview-panel="concepts" hidden>
+                    <div class="mock-card">
+                      <div class="mock-card-heading"><span>Extracted Key Concepts</span></div>
+                      <div class="concepts-chips" style="margin-bottom:10px;">
+                        <span class="concept-chip">Self-Attention</span>
+                        <span class="concept-chip">Multi-Head Projection</span>
+                        <span class="concept-chip">Positional Encoding</span>
+                      </div>
+                      <p class="mock-summary-body" style="margin-bottom:6px;">
+                        <strong>Scaled Dot-Product Attention</strong> <span class="mock-cite-tag">Page 4</span>: Computes compatibility between queries and keys scaled by 1/√d_k before softmax.
+                      </p>
+                      <p class="mock-summary-body">
+                        <strong>Layer Normalization</strong> <span class="mock-cite-tag">Page 3</span>: Applied around residual sub-layer outputs to stabilize deep stack training.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feature Highlights Strip -->
+      <section class="feature-strip-section" id="features" aria-label="Core feature highlights">
+        <div class="container">
+          <div class="feature-strip-grid" data-reveal>
+            <article class="strip-item">
+              <div class="strip-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6" />
+                  <path d="M16 13H8" />
+                  <path d="M16 17H8" />
+                </svg>
+              </div>
+              <h2 class="strip-title">Instant Summaries</h2>
+              <p class="strip-desc">Get key insights from lengthy documents.</p>
+            </article>
+
+            <article class="strip-item">
+              <div class="strip-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <h2 class="strip-title">Chat with Your PDFs</h2>
+              <p class="strip-desc">Ask questions and get contextual answers.</p>
+            </article>
+
+            <article class="strip-item">
+              <div class="strip-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 18h6" />
+                  <path d="M10 22h4" />
+                  <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                </svg>
+              </div>
+              <h2 class="strip-title">Discover Key Concepts</h2>
+              <p class="strip-desc">Understand important topics and definitions.</p>
+            </article>
+
+            <article class="strip-item">
+              <div class="strip-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </div>
+              <h2 class="strip-title">Source-Based Answers</h2>
+              <p class="strip-desc">Find answers supported by document references.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works Section -->
+      <section class="how-section" id="how-it-works">
+        <div class="container">
+          <div class="section-header" data-reveal>
+            <div class="section-eyebrow">HOW IT WORKS</div>
+            <h2 class="section-title">Your Personal AI Study Companion</h2>
+            <p class="section-subtitle">A simple workflow. A smarter way to learn.</p>
+          </div>
+
+          <div class="steps-grid">
+            <article class="step-item" data-reveal style="--reveal-delay: 40ms;">
+              <span class="step-badge">STEP 01</span>
+              <h3 class="step-title">Upload Your Document</h3>
+              <p class="step-desc">Bring in any PDF you want to learn from.</p>
+            </article>
+
+            <article class="step-item" data-reveal style="--reveal-delay: 120ms;">
+              <span class="step-badge">STEP 02</span>
+              <h3 class="step-title">Explore with AI</h3>
+              <p class="step-desc">Chat, summarize and discover insights.</p>
+            </article>
+
+            <article class="step-item" data-reveal style="--reveal-delay: 200ms;">
+              <span class="step-badge">STEP 03</span>
+              <h3 class="step-title">Learn Better</h3>
+              <p class="step-desc">Understand more, remember more and study smarter.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Product Features Alternating Section -->
+      <section class="product-section" id="product-features">
+        <div class="container">
+          <div class="section-header" data-reveal>
+            <div class="section-eyebrow">BUILT ON REAL RAG ARCHITECTURE</div>
+            <h2 class="section-title">Everything You Need to Master Dense Documents</h2>
+            <p class="section-subtitle">
+              Every response, summary, and concept card comes directly from your uploaded PDF chunks — never unverified guesses.
+            </p>
+          </div>
+
+          <div class="feature-rows">
+            <!-- Feature A: AI PDF Summaries -->
+            <div class="feature-row" id="feature-summaries" data-reveal>
+              <div class="feature-copy">
+                <span class="feature-tag">AI PDF SUMMARIES</span>
+                <h3 class="feature-heading">Synthesize long PDFs without losing critical nuance</h3>
+                <p class="feature-lead">
+                  PageWise processes your document in controlled batches and combines intermediate insights into clean, page-cited summaries.
+                </p>
+                <ul class="feature-checklist">
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Summarize lengthy PDFs across complete or chapter-wise views</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Generate short executive overviews or detailed study breakdowns</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Extract prioritized important points and export as Markdown</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="feature-panel">
+                  <div class="panel-surface">
+                    <div class="panel-header-bar">
+                      <span class="panel-title">Document Summary Workspace</span>
+                      <span class="panel-meta">42 chunks • 7 batches</span>
+                    </div>
+                    <div class="mode-pills" role="group" aria-label="Summary format switcher">
+                      <button type="button" class="mode-pill is-selected" data-summary-mode="complete">Complete</button>
+                      <button type="button" class="mode-pill" data-summary-mode="section">Section-wise</button>
+                      <button type="button" class="mode-pill" data-summary-mode="short">Short</button>
+                    </div>
+                    <div class="summary-preview-block">
+                      <h4 id="summary-preview-heading">Complete Document Summary</h4>
+                      <p id="summary-preview-copy">
+                        The Transformer replaces recurrent layers with multi-head self-attention, enabling parallel sequence modeling and shorter path lengths across dependencies [Page 2, Page 3].
+                      </p>
+                      <ul class="summary-bullets">
+                        <li>Eliminates recurrence bottlenecks for faster parallelization [Page 2].</li>
+                        <li>Retains sequence order via sinusoidal positional encodings [Page 6].</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Feature B: Chat with Documents -->
+            <div class="feature-row feature-row--reversed" id="feature-chat" data-reveal>
+              <div class="feature-copy">
+                <span class="feature-tag">CHAT WITH DOCUMENTS</span>
+                <h3 class="feature-heading">Ask follow-up questions with verifiable page citations</h3>
+                <p class="feature-lead">
+                  Query your PDF in natural language. PageWise embeds your question, retrieves the closest vector passages, and grounds every answer.
+                </p>
+                <ul class="feature-checklist">
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Ask natural-language questions and contextual follow-ups</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Get answers grounded strictly in your document chunks</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Inspect exact source excerpts, similarity scores, and page numbers</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="feature-panel">
+                  <div class="panel-surface">
+                    <div class="panel-header-bar">
+                      <span class="panel-title">Chat with PDF</span>
+                      <span class="panel-meta">Top-5 Vector Retrieval</span>
+                    </div>
+                    <div class="chat-thread">
+                      <div class="chat-bubble-user">
+                        How does the Transformer represent token order without recurrence?
+                      </div>
+                      <div class="chat-bubble-ai">
+                        It adds positional encodings using sine and cosine functions of different frequencies directly to the input embeddings at the bottom of the encoder and decoder stacks <strong>[Page 6]</strong>.
+                        <div class="source-box">
+                          <div class="source-box-head">
+                            <span>Source Reference • Page 6</span>
+                            <span>Relevance 0.88</span>
+                          </div>
+                          <div>"We use sine and cosine functions of different frequencies: PE_(pos,2i) = sin(pos / 10000^(2i/d_model))..."</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Feature C: Key Concepts -->
+            <div class="feature-row" id="feature-concepts" data-reveal>
+              <div class="feature-copy">
+                <span class="feature-tag">KEY CONCEPTS</span>
+                <h3 class="feature-heading">Turn dense terminology into structured study notes</h3>
+                <p class="feature-lead">
+                  Automatically organize the core topics, definitions, specialized terms, and main takeaways inside any uploaded PDF.
+                </p>
+                <ul class="feature-checklist">
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Extract important terms and technical glossary definitions</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Understand definitions tied directly to their source pages</span>
+                  </li>
+                  <li>
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <span>Identify important topics and main takeaways for fast review</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="feature-panel">
+                  <div class="panel-surface">
+                    <div class="panel-header-bar">
+                      <span class="panel-title">Key Concepts &amp; Terminology</span>
+                      <span class="panel-meta">Exportable to Markdown</span>
+                    </div>
+                    <div class="concepts-chips">
+                      <span class="concept-chip">Self-Attention</span>
+                      <span class="concept-chip">Multi-Head Attention</span>
+                      <span class="concept-chip">Positional Encoding</span>
+                      <span class="concept-chip">Residual Connections</span>
+                    </div>
+                    <div class="concept-cards-grid">
+                      <div class="concept-mini-card">
+                        <div class="concept-mini-head">
+                          <span>Scaled Dot-Product</span>
+                          <span class="concept-page-tag">Page 4</span>
+                        </div>
+                        <p>Attention function scaling QKᵀ by 1/√d_k before softmax normalization.</p>
+                      </div>
+                      <div class="concept-mini-card">
+                        <div class="concept-mini-head">
+                          <span>Multi-Head Attention</span>
+                          <span class="concept-page-tag">Page 5</span>
+                        </div>
+                        <p>Runs h parallel attention layers across distinct learned linear projections.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Transparent Pricing Section -->
+      <section class="pricing-section" id="pricing">
+        <div class="container">
+          <div class="section-header" data-reveal>
+            <div class="section-eyebrow">PRICING</div>
+            <h2 class="section-title">Start Free. Learn Without Limits.</h2>
+            <p class="section-subtitle">
+              Full RAG summarization, grounded PDF chat, and key concept extraction available directly in the PageWise workspace.
+            </p>
+          </div>
+
+          <div class="pricing-grid">
+            <article class="pricing-card pricing-card--featured" data-reveal>
+              <div>
+                <div class="pricing-tier">Personal Workspace</div>
+                <div class="pricing-price">$0 <span>/ free forever</span></div>
+                <p class="pricing-desc">Everything built into PageWise for students, researchers, and everyday PDF study.</p>
+                <ul class="pricing-list">
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>PDF extraction, chunking &amp; ChromaDB indexing</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Complete, section, short &amp; detailed summaries</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Grounded chat with page-number citations</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Key concepts &amp; Markdown study exports</span>
+                  </li>
+                </ul>
+              </div>
+              <a href="/login" class="btn btn-primary" data-workspace-link>Start Learning Free</a>
+            </article>
+
+            <article class="pricing-card" data-reveal style="--reveal-delay: 80ms;">
+              <div>
+                <div class="pricing-tier">Self-Hosted API</div>
+                <div class="pricing-price">BYO Key <span>/ Groq + local store</span></div>
+                <p class="pricing-desc">Run the FastAPI RAG backend and vector store privately with your own environment variables.</p>
+                <ul class="pricing-list">
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Configurable Groq model &amp; chunk parameters</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Local SentenceTransformers embeddings</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>Strict per-session ChromaDB data isolation</span>
+                  </li>
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
+                    <span>REST API endpoints ready for custom clients</span>
+                  </li>
+                </ul>
+              </div>
+              <button type="button" class="btn btn-secondary" data-open-demo>Inspect Interactive Demo</button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Final Call-to-Action Section -->
+      <section class="cta-section" id="cta">
+        <div class="container">
+          <div class="cta-banner" data-reveal>
+            <h2>Your PDFs Have More to Teach.</h2>
+            <p>Bring your documents to PageWise and turn reading into real understanding.</p>
+            <a href="/login" class="btn btn-lg btn-cta-white" data-workspace-link>
+              Start Learning Free
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <a href="/" class="brand-link" aria-label="PageWise Home">
+              <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h6" />
+                </svg>
+              </span>
+              <span>PageWise</span>
+            </a>
+            <p class="footer-brand-desc">
+              AI-powered PDF learning assistant built for grounded answers, batch RAG summaries, and citation-backed study.
+            </p>
+          </div>
+
+          <div>
+            <h3 class="footer-col-title">Product</h3>
+            <ul class="footer-links">
+              <li><a href="#product-features">Overview</a></li>
+              <li><a href="#feature-summaries">AI PDF Summaries</a></li>
+              <li><a href="#feature-chat">Chat with Documents</a></li>
+              <li><a href="#feature-concepts">Key Concepts</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 class="footer-col-title">Explore</h3>
+            <ul class="footer-links">
+              <li><a href="#features">Features</a></li>
+              <li><a href="#how-it-works">How It Works</a></li>
+              <li><a href="#pricing">Pricing</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 class="footer-col-title">Workspace</h3>
+            <ul class="footer-links">
+              <li><a href="/login" data-workspace-link>Sign In</a></li>
+              <li><a href="/login" data-workspace-link>Get Started</a></li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 class="footer-col-title">Legal</h3>
+            <ul class="footer-links">
+              <li><a href="/privacy">Privacy Policy</a></li>
+              <li><a href="/terms">Terms of Service</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>&copy; 2026 PageWise. All rights reserved.</span>
+          <span class="api-status-pill">
+            <span class="api-status-dot" id="footer-api-dot" aria-hidden="true"></span>
+            <span id="footer-api-text">Checking PageWise API...</span>
+          </span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Interactive Product Demo Modal -->
+    <div
+      class="modal-backdrop"
+      id="demo-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="demo-modal-title"
+      aria-hidden="true"
+    >
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title" id="demo-modal-title">PageWise Interactive RAG Walkthrough</h2>
+            <p class="modal-subtitle">
+              See how PageWise indexes a PDF and grounds every answer, summary, and concept in retrieved chunks.
+            </p>
+          </div>
+          <button type="button" class="modal-close" id="demo-modal-close" aria-label="Close demo modal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="demo-tabs" role="tablist" aria-label="Demo steps">
+          <button type="button" class="demo-tab is-active" data-demo-step="ingest" role="tab" aria-selected="true">
+            1. Upload &amp; Index
+          </button>
+          <button type="button" class="demo-tab" data-demo-step="qa" role="tab" aria-selected="false">
+            2. Chat &amp; Citations
+          </button>
+          <button type="button" class="demo-tab" data-demo-step="summary" role="tab" aria-selected="false">
+            3. Batch Summary
+          </button>
+        </div>
+
+        <div class="demo-stage">
+          <div data-demo-panel="ingest">
+            <div class="panel-surface">
+              <div class="panel-header-bar">
+                <span class="panel-title">Document Ingestion Pipeline</span>
+                <span class="mock-ready-badge">Indexed</span>
+              </div>
+              <p class="summary-preview-block" style="margin:0 0 10px; font-size:0.86rem; color:#475569;">
+                When you upload a PDF, PageWise extracts page-numbered text with <strong>PyMuPDF</strong>, splits it with <strong>RecursiveCharacterTextSplitter</strong>, generates 384-d vectors via <strong>all-MiniLM-L6-v2</strong>, and stores them in <strong>ChromaDB</strong> scoped to your session.
+              </p>
+              <div class="concept-mini-card">
+                <div class="concept-mini-head">
+                  <span>Attention_Is_All_You_Need.pdf</span>
+                  <span class="concept-page-tag">15 pages • 42 chunks</span>
+                </div>
+                <p>Metadata stored per chunk: session_id, document_id, document_name, page_number, chunk_id.</p>
+              </div>
+            </div>
+          </div>
+
+          <div data-demo-panel="qa" hidden>
+            <div class="panel-surface">
+              <div class="panel-header-bar">
+                <span class="panel-title">Try a Sample Question</span>
+                <span class="panel-meta">Strict PDF grounding</span>
+              </div>
+              <div class="mode-pills" style="margin-bottom:12px;">
+                <button type="button" class="mode-pill is-selected" data-qa-preset="attention">Scaled attention?</button>
+                <button type="button" class="mode-pill" data-qa-preset="positional">Positional encoding?</button>
+                <button type="button" class="mode-pill" data-qa-preset="missing">Out-of-scope test</button>
+              </div>
+              <div class="chat-thread">
+                <div class="chat-bubble-user" id="demo-qa-question">
+                  Why does scaled dot-product attention divide by √d_k?
+                </div>
+                <div class="chat-bubble-ai">
+                  <div id="demo-qa-answer">
+                    For large values of d_k, dot products grow large in magnitude, pushing the softmax function into regions with extremely small gradients. Scaling by 1/√d_k counteracts this effect.
+                  </div>
+                  <div class="source-box" id="demo-qa-citation">
+                    <div class="source-box-head">
+                      <span id="demo-qa-page">Page 4 • doc_attn_p4_c11</span>
+                      <span id="demo-qa-score">Similarity 0.91</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div data-demo-panel="summary" hidden>
+            <div class="panel-surface">
+              <div class="panel-header-bar">
+                <span class="panel-title">RAG Map-Reduce Summarization</span>
+                <span class="panel-meta">7 controlled batches → final synthesis</span>
+              </div>
+              <p style="margin:0 0 10px; font-size:0.84rem; color:#475569;">
+                Instead of stuffing an entire PDF into one prompt, PageWise summarizes indexed chunks in batches and merges intermediate summaries while preserving <code>[Page X]</code> citations.
+              </p>
+              <ul class="summary-bullets">
+                <li><strong>Complete / Detailed:</strong> Full thematic overview with supporting evidence.</li>
+                <li><strong>Chapter / Section-wise:</strong> Sequential breakdown grouped by page ranges.</li>
+                <li><strong>Short / Important Points / Key Concepts:</strong> Crisp bullet takeaways and definitions.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="demo-footer">
+          <span style="font-size:0.84rem; color:#64748b;">Ready to test with your own PDF?</span>
+          <a href="/login" class="btn btn-primary btn-sm" data-workspace-link>Open PageWise Workspace</a>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/landing/assets/js/main.js"></script>
+  </body>
+</html>

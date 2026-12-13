@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OTP Verification — PageWise</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
+    <link rel="stylesheet" href="/landing/assets/css/base.css" />
+    <link rel="stylesheet" href="/app-ui/assets/css/auth.css" />
+  </head>
+  <body>
+    <div class="auth-page">
+      <!-- Left Explanatory Section -->
+      <aside class="auth-aside" aria-label="Email verification instructions">
+        <div class="auth-aside-bg" aria-hidden="true"></div>
+
+        <div class="auth-brand-row">
+          <a href="/" class="brand-link" aria-label="PageWise Home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                <path d="M8 7h8" />
+                <path d="M8 11h6" />
+              </svg>
+            </span>
+            <span>PageWise</span>
+          </a>
+        </div>
+
+        <div class="auth-aside-inner">
+          <h1 class="auth-headline">Check your inbox</h1>
+          <p class="auth-subcopy">
+            We've sent a verification code to your email address. Enter it below to continue.
+          </p>
+
+          <div class="inbox-card">
+            <div class="inbox-icon-wrap" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+            </div>
+            <div>
+              <div class="inbox-card-title">One-Time Verification Code</div>
+              <p class="inbox-card-sub">
+                Sent to <strong id="otp-email-display">your email address</strong>. Codes expire after 10 minutes.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-aside-footer">
+          <a href="/privacy">Privacy Policy</a> &nbsp;•&nbsp; <a href="/terms">Terms of Service</a>
+        </div>
+      </aside>
+
+      <!-- Right Verification Panel -->
+      <main class="auth-main">
+        <div class="auth-card">
+          <div class="auth-mobile-brand">
+            <a href="/" class="brand-link" aria-label="PageWise Home">
+              <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h6" />
+                </svg>
+              </span>
+              <span>PageWise</span>
+            </a>
+          </div>
+
+          <h2 class="auth-form-title">OTP Verification</h2>
+          <p class="auth-form-subtitle">Enter the 6-digit code sent to your email.</p>
+
+          <div id="otp-alert" class="auth-alert" role="status" aria-live="polite" hidden></div>
+
+          <form id="otp-form" novalidate>
+            <div class="otp-grid" role="group" aria-label="6-digit verification code">
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 1" autocomplete="one-time-code" />
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 2" />
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 3" />
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 4" />
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 5" />
+              <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 6" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full" id="verify-otp-btn">
+              Verify &amp; Continue
+            </button>
+          </form>
+
+          <div class="otp-resend-row">
+            <span id="resend-countdown" aria-live="polite">Resend in 01:00</span>
+            <button type="button" class="text-link" id="resend-otp-btn" disabled>Resend OTP</button>
+          </div>
+
+          <div class="otp-back-row">
+            <a href="/login" class="text-link">Back to Login</a>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="/app-ui/assets/js/verify-otp.js"></script>
+  </body>
+</html>

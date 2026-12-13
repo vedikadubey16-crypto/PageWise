@@ -1,0 +1,200 @@
+"""ChromaDB vector store with strict session and document isolation."""
+
+from dataclasses import dataclass
+from pathlib import Path
+import threading
+from typing import Optional
+
+import chromadb
+from chromadb.api.models.Collection import Collection
+
+from backend.config import get_settings
+from backend.services.pdf_processor import ProcessedChunk
+from backend.utils.text_utils import chunk_batches
+
+
+@dataclass(frozen=True)
+class StoredChunk:
+    """Chunk retrieved or fetched from ChromaDB."""
+
+    chunk_id: str
+    text: str
+    session_id: str
+    document_id: str
+    document_name: str
+    page_number: int
+    chunk_index: int
+    score: float = 1.0
+
+
+def _build_where_filter(session_id: str, document_id: str) -> dict:
+    """Build strict ChromaDB filter enforcing session and document boundaries."""
+    return {
+        "$and": [
+            {"session_id": {"$eq": session_id}},
+            {"document_id": {"$eq": document_id}},
+        ]
+    }
+
+
+class VectorStore:
+    """Persistent ChromaDB store partitioned by (session_id, document_id) metadata."""
+
+    def __init__(
+        self,
+        persist_dir: Optional[Path] = None,
+        collection_name: Optional[str] = None,
+    ) -> None:
+        settings = get_settings()
+        self._persist_dir = persist_dir or settings.resolved_chroma_dir
+        self._collection_name = collection_name or settings.chroma_collection_name
+        self._persist_dir.mkdir(parents=True, exist_ok=True)
+        self._client = chromadb.PersistentClient(path=str(self._persist_dir))
+        self._collection: Collection = self._client.get_or_create_collection(
+            name=self._collection_name,
+            metadata={"hnsw:space": "cosine"},
+        )
+        self._lock = threading.RLock()
+
+    def upsert_chunks(
+        self,
+        chunks: list[ProcessedChunk],
+        embeddings: list[list[float]],
+    ) -> int:
+        """Store chunk texts, embeddings, and metadata in ChromaDB."""
+        if len(chunks) != len(embeddings):
+            raise ValueError("Chunks count and embeddings count must match.")
+        if not chunks:
+            return 0
+
+        paired = list(zip(chunks, embeddings))
+        with self._lock:
+            for batch in chunk_batches(paired, batch_size=256):
+                batch_chunks = [item[0] for item in batch]
+                batch_embeddings = [item[1] for item in batch]
+                self._collection.upsert(
+                    ids=[c.chunk_id for c in batch_chunks],
+                    embeddings=batch_embeddings,
+                    documents=[c.text for c in batch_chunks],
+                    metadatas=[
+                        {
+                            "session_id": c.session_id,
+                            "document_id": c.document_id,
+                            "document_name": c.document_name,
+                            "page_number": c.page_number,
+                            "chunk_id": c.chunk_id,
+                            "chunk_index": c.chunk_index,
+                        }
+                        for c in batch_chunks
+                    ],
+                )
+        return len(chunks)
+
+    def similarity_search(
+        self,
+        session_id: str,
+        document_id: str,
+        query_embedding: list[float],
+        top_k: int = 5,
+    ) -> list[StoredChunk]:
+        """Perform cosine similarity search strictly scoped to one user session & document."""
+        where_filter = _build_where_filter(session_id, document_id)
+        with self._lock:
+            existing = self._collection.get(where=where_filter, include=[])
+            available_count = len(existing.get("ids", []))
+            if available_count == 0:
+                return []
+
+            n_results = min(max(1, top_k), available_count)
+            results = self._collection.query(
+                query_embeddings=[query_embedding],
+                n_results=n_results,
+                where=where_filter,
+                include=["documents", "metadatas", "distances"],
+            )
+
+        ids_list = (results.get("ids") or [[]])[0]
+        docs_list = (results.get("documents") or [[]])[0]
+        metas_list = (results.get("metadatas") or [[]])[0]
+        distances_list = (results.get("distances") or [[]])[0]
+
+        chunks: list[StoredChunk] = []
+        for chunk_id, text, meta, distance in zip(
+            ids_list, docs_list, metas_list, distances_list
+        ):
+            # Cosine distance in ChromaDB is in [0, 2]; convert to similarity in [0, 1].
+            similarity = max(0.0, min(1.0, 1.0 - float(distance)))
+            chunks.append(
+                StoredChunk(
+                    chunk_id=str(meta.get("chunk_id", chunk_id)),
+                    text=text or "",
+                    session_id=str(meta["session_id"]),
+                    document_id=str(meta["document_id"]),
+                    document_name=str(meta["document_name"]),
+                    page_number=int(meta["page_number"]),
+                    chunk_index=int(meta["chunk_index"]),
+                    score=round(similarity, 4),
+                )
+            )
+        return chunks
+
+    def get_document_chunks(self, session_id: str, document_id: str) -> list[StoredChunk]:
+        """Return all chunks for a document in reading order (page_number, chunk_index)."""
+        where_filter = _build_where_filter(session_id, document_id)
+        with self._lock:
+            results = self._collection.get(
+                where=where_filter,
+                include=["documents", "metadatas"],
+            )
+
+        ids_list = results.get("ids") or []
+        docs_list = results.get("documents") or []
+        metas_list = results.get("metadatas") or []
+
+        chunks: list[StoredChunk] = []
+        for chunk_id, text, meta in zip(ids_list, docs_list, metas_list):
+            chunks.append(
+                StoredChunk(
+                    chunk_id=str(meta.get("chunk_id", chunk_id)),
+                    text=text or "",
+                    session_id=str(meta["session_id"]),
+                    document_id=str(meta["document_id"]),
+                    document_name=str(meta["document_name"]),
+                    page_number=int(meta["page_number"]),
+                    chunk_index=int(meta["chunk_index"]),
+                    score=1.0,
+                )
+            )
+
+        chunks.sort(key=lambda c: (c.page_number, c.chunk_index))
+        return chunks
+
+    def delete_document_chunks(self, session_id: str, document_id: str) -> int:
+        """Delete all vector chunks belonging to a specific (session_id, document_id)."""
+        where_filter = _build_where_filter(session_id, document_id)
+        with self._lock:
+            existing = self._collection.get(where=where_filter, include=[])
+            count = len(existing.get("ids", []))
+            if count > 0:
+                self._collection.delete(where=where_filter)
+            return count
+
+
+_store_lock = threading.Lock()
+_vector_store: Optional[VectorStore] = None
+_vector_store_key: Optional[tuple[Path, str]] = None
+
+
+def get_vector_store() -> VectorStore:
+    """Return a cached VectorStore synchronized with current settings."""
+    global _vector_store, _vector_store_key
+    settings = get_settings()
+    key = (settings.resolved_chroma_dir, settings.chroma_collection_name)
+    with _store_lock:
+        if _vector_store is None or _vector_store_key != key:
+            _vector_store = VectorStore(
+                persist_dir=settings.resolved_chroma_dir,
+                collection_name=settings.chroma_collection_name,
+            )
+            _vector_store_key = key
+        return _vector_store

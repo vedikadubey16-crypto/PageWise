@@ -1,0 +1,111 @@
+"""Stage 2 integration tests: embeddings, ChromaDB storage, upload routes, and session isolation."""
+
+from fastapi.testclient import TestClient
+import pymupdf
+
+from backend.main import create_app
+from backend.services.embedding_manager import get_embedding_manager
+from backend.services.vector_store import get_vector_store
+
+
+def _make_single_page_pdf(text: str) -> bytes:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), text, fontsize=11)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_upload_list_status_replace_delete_and_session_isolation(
+    isolated_env, sample_pdf_bytes: bytes
+):
+    app = create_app()
+    session_a = {"X-Session-ID": "user_session_aaa"}
+    session_b = {"X-Session-ID": "user_session_bbb"}
+
+    with TestClient(app) as client:
+        # 1. Upload in session A
+        resp = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=session_a,
+            files={"file": ("rag_guide.pdf", sample_pdf_bytes, "application/pdf")},
+        )
+        assert resp.status_code == 201, resp.text
+        doc_a = resp.json()
+        assert doc_a["status"] == "indexed"
+        assert doc_a["page_count"] == 3
+        assert doc_a["chunk_count"] >= 3
+        doc_id_a = doc_a["document_id"]
+
+        # 2. Upload distinct PDF in session B
+        pdf_b = _make_single_page_pdf(
+            "Quarterly Financial Report: Revenue grew by 42 percent in Q4 due to enterprise licenses."
+        )
+        resp_b = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=session_b,
+            files={"file": ("finance_q4.pdf", pdf_b, "application/pdf")},
+        )
+        assert resp_b.status_code == 201
+        doc_id_b = resp_b.json()["document_id"]
+
+        # 3. Verify strict session isolation on listing & direct access
+        list_a = client.get("/api/documents", headers=session_a).json()["documents"]
+        list_b = client.get("/api/documents", headers=session_b).json()["documents"]
+        assert [d["document_id"] for d in list_a] == [doc_id_a]
+        assert [d["document_id"] for d in list_b] == [doc_id_b]
+
+        assert client.get(f"/api/documents/{doc_id_a}/status", headers=session_b).status_code == 404
+        assert client.delete(f"/api/documents/{doc_id_a}", headers=session_b).status_code == 404
+
+        # 4. Verify real ChromaDB retrieval respects (session_id, document_id)
+        embedder = get_embedding_manager()
+        vector_store = get_vector_store()
+        query_vec = embedder.embed_query("What does ChromaDB store alongside embeddings?")
+        hits_a = vector_store.similarity_search("user_session_aaa", doc_id_a, query_vec, top_k=3)
+        assert len(hits_a) >= 1
+        assert any(hit.page_number == 2 for hit in hits_a)
+        assert all(hit.document_id == doc_id_a for hit in hits_a)
+
+        # Cross-session search returns empty
+        cross_hits = vector_store.similarity_search("user_session_bbb", doc_id_a, query_vec, top_k=3)
+        assert cross_hits == []
+
+        # 5. Replace document in session A and verify vectors update
+        replacement_pdf = _make_single_page_pdf(
+            "Solar Photosynthesis Overview: Chlorophyll absorbs sunlight in plant chloroplasts."
+        )
+        rep_resp = client.put(
+            f"/api/documents/{doc_id_a}/replace?process_async=false",
+            headers=session_a,
+            files={"file": ("botany.pdf", replacement_pdf, "application/pdf")},
+        )
+        assert rep_resp.status_code == 200
+        rep_doc = rep_resp.json()
+        assert rep_doc["filename"] == "botany.pdf"
+        assert rep_doc["page_count"] == 1
+        assert rep_doc["status"] == "indexed"
+
+        chunks_after_replace = vector_store.get_document_chunks("user_session_aaa", doc_id_a)
+        assert len(chunks_after_replace) >= 1
+        assert all("Chlorophyll" in c.text for c in chunks_after_replace)
+
+        # 6. Delete document in session A and verify ChromaDB + session store cleanup
+        del_resp = client.delete(f"/api/documents/{doc_id_a}", headers=session_a)
+        assert del_resp.status_code == 200
+        assert del_resp.json()["deleted"] is True
+        assert vector_store.get_document_chunks("user_session_aaa", doc_id_a) == []
+        assert client.get("/api/documents", headers=session_a).json()["documents"] == []
+
+
+def test_reject_invalid_non_pdf_upload(isolated_env):
+    app = create_app()
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/documents/upload?process_async=false",
+            headers={"X-Session-ID": "user_session_test"},
+            files={"file": ("notes.txt", b"just plain text", "text/plain")},
+        )
+    assert resp.status_code == 400
+    assert "Only PDF files" in resp.json()["detail"]

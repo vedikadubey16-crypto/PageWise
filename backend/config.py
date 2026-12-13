@@ -1,0 +1,83 @@
+"""Application configuration loaded from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
+
+
+class Settings(BaseSettings):
+    """Central configuration for PageWise backend services."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "PageWise API"
+    app_version: str = "1.0.0"
+
+    # LLM configuration
+    groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
+    groq_model: str = Field(default="llama-3.3-70b-versatile", validation_alias="GROQ_MODEL")
+    llm_temperature: float = Field(default=0.2, validation_alias="LLM_TEMPERATURE")
+
+    # Embedding & Vector DB configuration
+    embedding_model: str = Field(default="all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
+    chroma_persist_dir: str = Field(default="chroma_db", validation_alias="CHROMA_PERSIST_DIR")
+    chroma_collection_name: str = Field(
+        default="pagewise_documents", validation_alias="CHROMA_COLLECTION_NAME"
+    )
+
+    # Chunking, Retrieval & Summarization parameters
+    chunk_size: int = Field(default=1000, validation_alias="CHUNK_SIZE")
+    chunk_overlap: int = Field(default=200, validation_alias="CHUNK_OVERLAP")
+    retrieval_top_k: int = Field(default=5, validation_alias="RETRIEVAL_TOP_K")
+    summary_batch_size: int = Field(default=6, validation_alias="SUMMARY_BATCH_SIZE")
+    max_upload_size_mb: int = Field(default=50, validation_alias="MAX_UPLOAD_SIZE_MB")
+
+    # Server & storage
+    backend_host: str = Field(default="127.0.0.1", validation_alias="BACKEND_HOST")
+    backend_port: int = Field(default=8000, validation_alias="BACKEND_PORT")
+    app_url: str = Field(default="/login", validation_alias="APP_URL")
+    data_dir: str = Field(default="data", validation_alias="DATA_DIR")
+
+    # Authentication & OTP configuration
+    auth_secret_key: str = Field(default="", validation_alias="AUTH_SECRET_KEY")
+    otp_expiry_minutes: int = Field(default=10, validation_alias="OTP_EXPIRY_MINUTES")
+    otp_resend_cooldown_seconds: int = Field(
+        default=60, validation_alias="OTP_RESEND_COOLDOWN_SECONDS"
+    )
+    smtp_host: str = Field(default="", validation_alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, validation_alias="SMTP_PORT")
+    smtp_user: str = Field(default="", validation_alias="SMTP_USER")
+    smtp_password: str = Field(default="", validation_alias="SMTP_PASSWORD")
+    smtp_from: str = Field(default="", validation_alias="SMTP_FROM")
+    google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
+
+    @property
+    def resolved_data_dir(self) -> Path:
+        path = Path(self.data_dir)
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    @property
+    def resolved_chroma_dir(self) -> Path:
+        path = Path(self.chroma_persist_dir)
+        return path if path.is_absolute() else PROJECT_ROOT / path
+
+    @property
+    def is_groq_configured(self) -> bool:
+        key = (self.groq_api_key or "").strip()
+        return bool(key) and key != "your_groq_api_key_here"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

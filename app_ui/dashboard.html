@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard — PageWise</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
+    <link rel="stylesheet" href="/landing/assets/css/base.css" />
+    <link rel="stylesheet" href="/app-ui/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="dash-shell">
+      <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+      <!-- Deep Navy Sidebar -->
+      <aside class="dash-sidebar" id="dash-sidebar" aria-label="Workspace navigation">
+        <div>
+          <div class="dash-brand">
+            <a href="/dashboard" class="dash-brand-link">
+              <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h6" />
+                </svg>
+              </span>
+              <span>PageWise</span>
+            </a>
+            <button type="button" class="dash-sidebar-close" id="sidebar-close-btn" aria-label="Close navigation">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <nav class="dash-nav">
+            <button type="button" class="dash-nav-btn is-active" data-dash-view="dashboard">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect width="7" height="9" x="3" y="3" rx="1" />
+                <rect width="7" height="5" x="14" y="3" rx="1" />
+                <rect width="7" height="9" x="14" y="12" rx="1" />
+                <rect width="7" height="5" x="3" y="16" rx="1" />
+              </svg>
+              <span>Dashboard</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="documents">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <path d="M14 2v6h6" />
+              </svg>
+              <span>My Documents</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="summary">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M16 13H8" />
+                <path d="M16 17H8" />
+                <path d="M10 9H8" />
+                <rect width="16" height="20" x="4" y="2" rx="2" />
+              </svg>
+              <span>AI Summary</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="chat">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              <span>Chat with PDF</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="concepts">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+                <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+              </svg>
+              <span>Key Concepts</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="activity">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+              </svg>
+              <span>Learning Activity</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="settings">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+              </svg>
+              <span>Settings</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="dash-sidebar-footer">
+          <div class="sidebar-user-card">
+            <div class="user-avatar" id="sidebar-user-avatar">ST</div>
+            <div class="sidebar-user-info">
+              <div class="sidebar-user-name" id="sidebar-user-name">Student</div>
+              <div class="sidebar-user-email" id="sidebar-user-email">Loading...</div>
+            </div>
+          </div>
+          <button type="button" class="logout-btn" id="logout-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <div class="dash-main">
+        <header class="dash-topbar">
+          <div class="dash-topbar-left">
+            <button
+              type="button"
+              class="mobile-sidebar-trigger"
+              id="mobile-sidebar-trigger"
+              aria-label="Open navigation menu"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <div class="dash-search-wrap">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="search"
+                id="dash-search-input"
+                class="dash-search-input"
+                placeholder="Search documents..."
+                aria-label="Search documents"
+              />
+            </div>
+          </div>
+
+          <div class="dash-topbar-right">
+            <button
+              type="button"
+              class="icon-btn"
+              id="notif-btn"
+              aria-label="Recent activity notifications"
+              aria-expanded="false"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </button>
+            <div class="notif-popover" id="notif-popover" hidden>
+              <div class="notif-popover-title">Recent Activity</div>
+              <div id="notif-list"></div>
+            </div>
+
+            <div class="topbar-profile-pill">
+              <span class="user-avatar" style="width:28px; height:28px; font-size:0.75rem;" id="topbar-user-avatar">ST</span>
+              <span class="topbar-profile-name" id="topbar-user-name">Student</span>
+            </div>
+          </div>
+        </header>
+
+        <main class="dash-content">
+          <input type="file" id="pdf-file-input" accept=".pdf,application/pdf" hidden />
+
+          <div class="upload-progress-card" id="upload-progress-card" hidden>
+            <div id="upload-status-text" style="font-size:0.86rem; font-weight:600; color:#0f172a;">Processing PDF...</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="upload-progress-fill" style="width:10%;"></div>
+            </div>
+          </div>
+
+          <!-- Primary Dashboard View -->
+          <section data-view-panel="dashboard">
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title" id="welcome-heading">Welcome back, Student!</h1>
+                <p class="welcome-subtitle">Ready to turn your documents into knowledge?</p>
+              </div>
+              <button type="button" class="btn btn-primary" data-trigger-upload>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>Upload PDF</span>
+              </button>
+            </div>
+
+            <!-- A. Learning Banner -->
+            <div class="learning-banner">
+              <div>
+                <h2>Your next learning session starts here.</h2>
+                <p>Upload a PDF and let PageWise help you understand, explore and remember.</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-trigger-upload>Add Document</button>
+            </div>
+
+            <!-- B. Main AI Features -->
+            <div class="ai-panels-grid">
+              <article class="ai-feature-card">
+                <div>
+                  <div class="ai-card-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6" />
+                      <path d="M16 13H8" />
+                      <path d="M16 17H8" />
+                    </svg>
+                  </div>
+                  <h3 class="ai-card-title">AI Summary</h3>
+                  <p class="ai-card-desc">Get concise and detailed summaries of your PDFs.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-feature="summary">Open AI Summary</button>
+              </article>
+
+              <article class="ai-feature-card">
+                <div>
+                  <div class="ai-card-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </div>
+                  <h3 class="ai-card-title">Chat with PDF</h3>
+                  <p class="ai-card-desc">Ask questions and get answers from your documents.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-feature="chat">Open Chat</button>
+              </article>
+
+              <article class="ai-feature-card">
+                <div>
+                  <div class="ai-card-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M9 18h6" />
+                      <path d="M10 22h4" />
+                      <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                    </svg>
+                  </div>
+                  <h3 class="ai-card-title">Key Concepts</h3>
+                  <p class="ai-card-desc">Discover important topics and key takeaways.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-open-feature="concepts">Explore Concepts</button>
+              </article>
+            </div>
+
+            <!-- C & D. Document Library & Recent Activity -->
+            <div class="dash-lower-grid">
+              <section class="dash-card">
+                <div class="dash-card-header">
+                  <h2 class="dash-card-title">Your Documents</h2>
+                  <select id="doc-status-filter" class="filter-select" aria-label="Filter documents by status">
+                    <option value="all">All statuses</option>
+                    <option value="indexed">Ready</option>
+                    <option value="processing">Processing</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+                <div id="dashboard-doc-list" class="doc-list"></div>
+              </section>
+
+              <section class="dash-card">
+                <div class="dash-card-header">
+                  <h2 class="dash-card-title">Recent Activity</h2>
+                </div>
+                <div id="dashboard-activity-list" class="activity-list"></div>
+              </section>
+            </div>
+
+            <!-- E. Progress Section -->
+            <section class="dash-card">
+              <div class="dash-card-header">
+                <h2 class="dash-card-title">Learning Progress</h2>
+              </div>
+              <div id="progress-container"></div>
+            </section>
+          </section>
+
+          <!-- My Documents View -->
+          <section data-view-panel="documents" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">My Documents</h1>
+                <p class="welcome-subtitle">Manage uploaded PDFs, inspect indexing status, or remove documents.</p>
+              </div>
+              <button type="button" class="btn btn-primary" data-trigger-upload>Upload PDF</button>
+            </div>
+            <div class="dash-card">
+              <div id="library-doc-list" class="doc-list"></div>
+            </div>
+          </section>
+
+          <!-- AI Summary View -->
+          <section data-view-panel="summary" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">AI Summary</h1>
+                <p class="welcome-subtitle">Generate batch map-reduce summaries from any indexed PDF.</p>
+              </div>
+            </div>
+            <div class="dash-card">
+              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <select id="summary-doc-select" class="filter-select" style="min-width:220px;" aria-label="Choose document"></select>
+                <select id="summary-type-select" class="filter-select" aria-label="Summary type">
+                  <option value="complete">Complete Summary</option>
+                  <option value="section">Chapter / Section-wise</option>
+                  <option value="short">Short Summary</option>
+                  <option value="detailed">Detailed Summary</option>
+                  <option value="important_points">Important Points</option>
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="run-summary-btn">Generate Summary</button>
+              </div>
+              <div id="summary-output" class="workspace-output-box" hidden></div>
+            </div>
+          </section>
+
+          <!-- Chat with PDF View -->
+          <section data-view-panel="chat" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">Chat with PDF</h1>
+                <p class="welcome-subtitle">Ask grounded questions with page-number citations.</p>
+              </div>
+            </div>
+            <div class="dash-card">
+              <div style="margin-bottom:14px;">
+                <select id="chat-doc-select" class="filter-select" style="min-width:240px;" aria-label="Choose document for chat"></select>
+              </div>
+              <div id="dashboard-chat-feed" class="chat-history-feed"></div>
+              <form id="dashboard-chat-form" style="display:flex; gap:10px;">
+                <input
+                  type="text"
+                  id="dashboard-chat-input"
+                  class="dash-search-input"
+                  style="padding-left:12px;"
+                  placeholder="Ask a question about your PDF..."
+                  required
+                />
+                <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+              </form>
+            </div>
+          </section>
+
+          <!-- Key Concepts View -->
+          <section data-view-panel="concepts" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">Key Concepts</h1>
+                <p class="welcome-subtitle">Extract topics, terminology, definitions, and takeaways.</p>
+              </div>
+            </div>
+            <div class="dash-card">
+              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <select id="concepts-doc-select" class="filter-select" style="min-width:240px;" aria-label="Choose document for concepts"></select>
+                <button type="button" class="btn btn-primary btn-sm" id="run-concepts-btn">Extract Key Concepts</button>
+              </div>
+              <div id="concepts-output" class="workspace-output-box" hidden></div>
+            </div>
+          </section>
+
+          <!-- Learning Activity View -->
+          <section data-view-panel="activity" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">Learning Activity</h1>
+                <p class="welcome-subtitle">Chronological log of your uploads, summaries, and Q&amp;A queries.</p>
+              </div>
+            </div>
+            <div class="dash-card">
+              <div id="full-activity-list" class="activity-list"></div>
+            </div>
+          </section>
+
+          <!-- Settings View -->
+          <section data-view-panel="settings" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">Settings</h1>
+                <p class="welcome-subtitle">Account session and workspace details.</p>
+              </div>
+            </div>
+            <div class="dash-card">
+              <h2 class="dash-card-title" style="margin-bottom:8px;">Authenticated Profile</h2>
+              <p id="settings-account-info" style="margin:0; font-size:0.9rem; color:#475569;"></p>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/app-ui/assets/js/dashboard.js"></script>
+  </body>
+</html>
