@@ -2,8 +2,6 @@
 
 from typing import Any, Optional
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 from backend.config import get_settings
 from backend.models.schemas import (
     ConceptDefinition,
@@ -169,6 +167,8 @@ class SummarizerService:
         batch_size: int,
     ) -> str:
         """Recursively combine intermediate outputs if they exceed a single reduce pass."""
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         reduce_group_size = max(2, batch_size)
         current = list(items)
         while len(current) > reduce_group_size:
@@ -221,6 +221,8 @@ class SummarizerService:
         batch_size: Optional[int] = None,
     ) -> SummaryResponse:
         """Run controlled batch map-reduce summarization over indexed document chunks."""
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         settings = get_settings()
         effective_batch_size = batch_size or settings.summary_batch_size
         vector_store = self._get_vector_store()
@@ -314,6 +316,8 @@ class SummarizerService:
         batch_size: Optional[int] = None,
     ) -> ConceptsResponse:
         """Extract topics, concepts, definitions, terminology, and takeaways via batch RAG."""
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         settings = get_settings()
         effective_batch_size = batch_size or settings.summary_batch_size
         vector_store = self._get_vector_store()

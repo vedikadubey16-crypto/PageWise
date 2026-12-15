@@ -4,9 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-import pymupdf
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-
 from backend.config import get_settings
 from backend.utils.text_utils import clean_extracted_text
 
@@ -53,6 +50,9 @@ def extract_and_chunk_pdf(
 
     if effective_overlap >= effective_chunk_size:
         effective_overlap = max(0, effective_chunk_size // 5)
+
+    import pymupdf
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
 
     try:
         doc = pymupdf.open(str(pdf_path))

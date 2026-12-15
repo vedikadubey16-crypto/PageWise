@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Playfair+Display:ital,wght@1,600;1,700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
@@ -93,22 +93,10 @@
                     <span class="dropdown-desc">Topics, terminology, definitions, and takeaways.</span>
                   </span>
                 </a>
-                <button type="button" class="dropdown-link" style="width:100%; border:0; background:transparent; text-align:left;" data-open-demo role="menuitem">
-                  <span class="dropdown-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <polygon points="5 3 19 12 5 21 5 3" />
-                    </svg>
-                  </span>
-                  <span>
-                    <span class="dropdown-title">Interactive Demo</span>
-                    <span class="dropdown-desc">Preview the RAG pipeline step by step.</span>
-                  </span>
-                </button>
               </div>
             </li>
             <li><a href="#features" class="nav-link">Features</a></li>
             <li><a href="#how-it-works" class="nav-link">How It Works</a></li>
-            <li><a href="#pricing" class="nav-link">Pricing</a></li>
           </ul>
         </nav>
 
@@ -139,8 +127,6 @@
           <a href="#product-features">Product</a>
           <a href="#features">Features</a>
           <a href="#how-it-works">How It Works</a>
-          <a href="#pricing">Pricing</a>
-          <button type="button" data-open-demo>Watch Demo</button>
         </div>
         <div class="mobile-drawer-actions">
           <a href="/login" class="btn btn-secondary btn-sm" data-workspace-link>Sign In</a>
@@ -155,19 +141,10 @@
         <div class="hero-bg-layer" aria-hidden="true">
           <div class="hero-ambient-orb hero-ambient-orb--1"></div>
           <div class="hero-ambient-orb hero-ambient-orb--2"></div>
-          <div class="floating-doc floating-doc--1">
-            <span></span><span></span><span></span><span></span>
-          </div>
-          <div class="floating-doc floating-doc--2">
-            <span></span><span></span><span></span>
-          </div>
-          <div class="floating-doc floating-doc--3">
-            <span></span><span></span><span></span><span></span>
-          </div>
         </div>
 
         <div class="container hero-grid">
-          <!-- Left Column: Copy & CTAs -->
+          <!-- Left Column: Typography, Copy & Primary CTA -->
           <div>
             <div class="hero-eyebrow hero-stagger-1">
               <span class="hero-eyebrow-dot" aria-hidden="true"></span>
@@ -175,7 +152,30 @@
             </div>
 
             <h1 class="hero-title hero-stagger-2">
-              Turn Your PDFs Into <span class="hero-accent">Knowledge</span>.
+              Turn Your PDFs Into<br />
+              <span class="hero-knowledge-wrap">
+                <span class="hero-knowledge">Knowledge</span><span class="hero-period">.</span>
+                <svg
+                  class="hero-knowledge-underline"
+                  viewBox="0 0 240 14"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3 10.5C68 3.2 152 2.4 236 8.5"
+                    stroke="url(#heroUnderlineGrad)"
+                    stroke-width="3.2"
+                    stroke-linecap="round"
+                  />
+                  <defs>
+                    <linearGradient id="heroUnderlineGrad" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#6D28D9" stop-opacity="0.85" />
+                      <stop offset="65%" stop-color="#8B5CF6" stop-opacity="0.7" />
+                      <stop offset="100%" stop-color="#C4B5FD" stop-opacity="0.25" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
             </h1>
 
             <p class="hero-description hero-stagger-3">
@@ -184,19 +184,8 @@
 
             <div class="hero-cta-row hero-stagger-4">
               <a href="/login" class="btn btn-primary btn-lg" data-workspace-link>
-                <span>Start Learning Free</span>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                  <path d="M5 12h14" />
-                  <path d="m12 5 7 7-7 7" />
-                </svg>
+                <span>Start Learning Free &rarr;</span>
               </a>
-              <button type="button" class="btn btn-secondary btn-lg" data-open-demo>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none" />
-                </svg>
-                <span>Watch Demo</span>
-              </button>
             </div>
 
             <div class="hero-meta-strip hero-stagger-5">
@@ -221,169 +210,432 @@
             </div>
           </div>
 
-          <!-- Right Column: Realistic PageWise Product Preview -->
-          <div class="hero-preview-enter">
-            <div class="preview-window hero-preview-float" role="region" aria-label="PageWise Application Preview">
-              <div class="preview-chrome">
-                <div class="chrome-dots" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </div>
-                <div class="chrome-url">app.pagewise.ai / workspace</div>
-                <div class="chrome-badge">
-                  <span class="chrome-badge-dot live-dot" aria-hidden="true"></span>
-                  <span>Indexed</span>
-                </div>
-              </div>
+          <!-- Right Column: 3D Open Book & Animated PDF + AI -> Knowledge Experience -->
+          <div class="hero-book-enter">
+            <div class="book-stage" role="img" aria-label="3D open book illustration emitting PDF documents and AI chip particles that converge into unified glowing knowledge">
+              <div class="book-aura" aria-hidden="true"></div>
 
-              <div class="preview-app-shell">
-                <!-- App Sidebar -->
-                <aside class="app-sidebar-mock" aria-label="Preview workspace navigation">
-                  <div>
-                    <div class="app-brand-mini">
-                      <span class="app-brand-mini-box">PW</span>
-                      <span class="app-brand-mini-text">PageWise</span>
-                    </div>
-                    <div class="app-nav-list">
-                      <button type="button" class="app-nav-btn is-active" data-preview-tab="dashboard">Dashboard</button>
-                      <button type="button" class="app-nav-btn" data-preview-tab="summary">Summary</button>
-                      <button type="button" class="app-nav-btn" data-preview-tab="chat">Chat with PDF</button>
-                      <button type="button" class="app-nav-btn" data-preview-tab="concepts">Key Concepts</button>
-                    </div>
-                  </div>
-                  <div class="app-sidebar-doc">
-                    <div class="app-sidebar-doc-label">ACTIVE DOCUMENT</div>
-                    <div class="app-sidebar-doc-name">Attention_Is_All_You_Need.pdf</div>
-                    <div style="color:#64748b; font-size:0.63rem; margin-top:2px;">15 pages • 42 chunks</div>
-                  </div>
-                </aside>
+              <svg class="book-svg" viewBox="0 0 600 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <!-- Deep Violet & Lavender Scene Atmosphere -->
+                  <radialGradient id="sceneDeepGlow" cx="50%" cy="44%" r="50%">
+                    <stop offset="0%" stop-color="#6D28D9" stop-opacity="0.34" />
+                    <stop offset="42%" stop-color="#7C3AED" stop-opacity="0.2" />
+                    <stop offset="76%" stop-color="#A78BFA" stop-opacity="0.08" />
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                  </radialGradient>
 
-                <!-- App Main Panel -->
-                <div class="app-main-mock">
-                  <div class="app-topbar-mock">
-                    <div class="app-search-mock">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <circle cx="11" cy="11" r="8" />
-                        <path d="m21 21-4.3-4.3" />
-                      </svg>
-                      <span>Search documents or ask a question...</span>
-                    </div>
-                    <span class="app-upload-pill">+ Upload PDF</span>
-                  </div>
+                  <!-- Platform & Spine Illumination -->
+                  <radialGradient id="platformGlowGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.58" />
+                    <stop offset="48%" stop-color="#7C3AED" stop-opacity="0.26" />
+                    <stop offset="100%" stop-color="#7C3AED" stop-opacity="0" />
+                  </radialGradient>
+                  <radialGradient id="spineBurstGrad" cx="50%" cy="62%" r="54%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+                    <stop offset="28%" stop-color="#F5F3FF" stop-opacity="0.82" />
+                    <stop offset="56%" stop-color="#A78BFA" stop-opacity="0.4" />
+                    <stop offset="100%" stop-color="#7C3AED" stop-opacity="0" />
+                  </radialGradient>
+                  <linearGradient id="spinePillarGrad" x1="300" y1="395" x2="300" y2="210" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+                    <stop offset="35%" stop-color="#DDD6FE" stop-opacity="0.65" />
+                    <stop offset="75%" stop-color="#8B5CF6" stop-opacity="0.22" />
+                    <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
+                  </linearGradient>
 
-                  <!-- Preview Tab 1: Full Dashboard Overview (Default) -->
-                  <div data-preview-panel="dashboard">
-                    <div class="app-welcome-mock" style="margin-bottom:10px;">
-                      <div>
-                        <p class="app-welcome-title">Welcome to PageWise</p>
-                        <p class="app-welcome-sub">Session workspace ready • Strict document isolation active</p>
-                      </div>
-                    </div>
+                  <!-- 3D Book Hardcover & Page Gradients -->
+                  <linearGradient id="coverLeftGrad" x1="50" y1="366" x2="300" y2="412" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#2E1065" />
+                    <stop offset="55%" stop-color="#4C1D95" />
+                    <stop offset="100%" stop-color="#1E1B4B" />
+                  </linearGradient>
+                  <linearGradient id="coverRightGrad" x1="300" y1="412" x2="550" y2="366" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#1E1B4B" />
+                    <stop offset="45%" stop-color="#4C1D95" />
+                    <stop offset="100%" stop-color="#2E1065" />
+                  </linearGradient>
+                  <linearGradient id="spineHeelGrad" x1="274" y1="390" x2="326" y2="416" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#312E81" />
+                    <stop offset="50%" stop-color="#5B21B6" />
+                    <stop offset="100%" stop-color="#1E1B4B" />
+                  </linearGradient>
+                  <linearGradient id="pageLeftSurface" x1="74" y1="252" x2="300" y2="368" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#F5F3FF" />
+                    <stop offset="36%" stop-color="#FFFFFF" />
+                    <stop offset="78%" stop-color="#FAF8FF" />
+                    <stop offset="94%" stop-color="#DDD6FE" />
+                    <stop offset="100%" stop-color="#B4A5F5" />
+                  </linearGradient>
+                  <linearGradient id="pageRightSurface" x1="300" y1="368" x2="526" y2="252" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#B4A5F5" />
+                    <stop offset="6%" stop-color="#DDD6FE" />
+                    <stop offset="24%" stop-color="#FAF8FF" />
+                    <stop offset="66%" stop-color="#FFFFFF" />
+                    <stop offset="100%" stop-color="#F5F3FF" />
+                  </linearGradient>
+                  <linearGradient id="pageStackLeft" x1="72" y1="358" x2="300" y2="398" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#C4B5FD" />
+                    <stop offset="55%" stop-color="#E9D5FF" />
+                    <stop offset="100%" stop-color="#DDD6FE" />
+                  </linearGradient>
+                  <linearGradient id="pageStackRight" x1="300" y1="398" x2="528" y2="358" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#DDD6FE" />
+                    <stop offset="45%" stop-color="#E9D5FF" />
+                    <stop offset="100%" stop-color="#C4B5FD" />
+                  </linearGradient>
 
-                    <div class="app-panels-grid" style="margin-bottom:10px;">
-                      <div class="mock-card">
-                        <div class="mock-card-heading">
-                          <span>Upload PDF</span>
-                          <span style="font-size:0.62rem; color:#6d28d9;">PyMuPDF</span>
-                        </div>
-                        <div class="mock-dropzone">
-                          Drop PDF here or <strong>Browse</strong><br />
-                          <span style="font-size:0.61rem; color:#64748b;">Chunks &amp; embeds automatically</span>
-                        </div>
-                      </div>
+                  <!-- Orbital Trails & Floating Elements -->
+                  <linearGradient id="orbitStrokeA" x1="70" y1="150" x2="530" y2="330" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.15" />
+                    <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.85" />
+                    <stop offset="70%" stop-color="#A78BFA" stop-opacity="0.7" />
+                    <stop offset="100%" stop-color="#7C3AED" stop-opacity="0.12" />
+                  </linearGradient>
+                  <linearGradient id="orbitStrokeB" x1="520" y1="140" x2="80" y2="340" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#DDD6FE" stop-opacity="0.2" />
+                    <stop offset="45%" stop-color="#C4B5FD" stop-opacity="0.75" />
+                    <stop offset="80%" stop-color="#FFFFFF" stop-opacity="0.7" />
+                    <stop offset="100%" stop-color="#7C3AED" stop-opacity="0.1" />
+                  </linearGradient>
+                  <linearGradient id="aiChipBody" x1="0" y1="0" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#8B5CF6" />
+                    <stop offset="48%" stop-color="#6D28D9" />
+                    <stop offset="100%" stop-color="#4C1D95" />
+                  </linearGradient>
+                  <linearGradient id="badgePurple" x1="0" y1="0" x2="26" y2="12" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#7C3AED" />
+                    <stop offset="100%" stop-color="#5B21B6" />
+                  </linearGradient>
+                  <radialGradient id="knowledgeOrbGrad" cx="46%" cy="38%" r="58%">
+                    <stop offset="0%" stop-color="#FFFFFF" />
+                    <stop offset="36%" stop-color="#EDE9FE" />
+                    <stop offset="74%" stop-color="#7C3AED" />
+                    <stop offset="100%" stop-color="#4C1D95" />
+                  </radialGradient>
+                  <linearGradient id="trailGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+                    <stop offset="48%" stop-color="#C4B5FD" stop-opacity="0.72" />
+                    <stop offset="100%" stop-color="#7C3AED" stop-opacity="0" />
+                  </linearGradient>
 
-                      <div class="mock-card">
-                        <div class="mock-card-heading"><span>Recent Documents</span></div>
-                        <div class="mock-doc-row">
-                          <div style="min-width:0;">
-                            <div class="mock-doc-title">Attention_Is_All_You_Need.pdf</div>
-                            <div class="mock-doc-meta">15 pages • 42 chunks</div>
-                          </div>
-                          <span class="mock-ready-badge">Ready</span>
-                        </div>
-                        <div class="mock-doc-row">
-                          <div style="min-width:0;">
-                            <div class="mock-doc-title">Systems_Design_Primer.pdf</div>
-                            <div class="mock-doc-meta">28 pages • 76 chunks</div>
-                          </div>
-                          <span class="mock-ready-badge">Ready</span>
-                        </div>
-                      </div>
-                    </div>
+                  <filter id="cardGlowShadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#4C1D95" flood-opacity="0.24" />
+                  </filter>
+                  <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="7" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                  <filter id="heavyGlow" x="-60%" y="-60%" width="220%" height="220%">
+                    <feGaussianBlur stdDeviation="14" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
 
-                    <div class="mock-card" style="margin-bottom:10px;">
-                      <div class="mock-card-heading">
-                        <span>AI Summary Preview</span>
-                        <span class="mock-cite-tag">7 batches merged</span>
-                      </div>
-                      <p class="mock-summary-body">
-                        Proposes the Transformer architecture relying purely on self-attention mechanisms to model global token dependencies in parallel
-                        <span class="mock-cite-tag">Page 2</span> <span class="mock-cite-tag">Page 3</span>.
-                      </p>
-                    </div>
+                <!-- Deep Violet Radial Backdrop Atmosphere -->
+                <circle cx="300" cy="230" r="225" fill="url(#sceneDeepGlow)" />
 
-                    <div class="mock-chat-box">
-                      <div class="mock-card-heading" style="margin-bottom:6px;">
-                        <span>Chat with PDF Preview</span>
-                        <span class="mock-cite-tag">Similarity 0.91</span>
-                      </div>
-                      <div class="mock-chat-q">Why does scaled dot-product attention divide by √d_k?</div>
-                      <div class="mock-chat-a">
-                        To prevent large dot products from pushing softmax into regions with vanishingly small gradients
-                        <span class="mock-cite-tag">Page 4</span>.
-                      </div>
-                    </div>
-                  </div>
+                <!-- Curved Orbital Light Trails Surrounding Book & Floating Elements -->
+                <g class="orbital-ring-group">
+                  <ellipse
+                    cx="300"
+                    cy="258"
+                    rx="236"
+                    ry="114"
+                    transform="rotate(-13 300 258)"
+                    stroke="url(#orbitStrokeA)"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <ellipse
+                    class="orbital-shimmer"
+                    cx="300"
+                    cy="258"
+                    rx="236"
+                    ry="114"
+                    transform="rotate(-13 300 258)"
+                    stroke="#FFFFFF"
+                    stroke-opacity="0.75"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    fill="none"
+                  />
+                  <ellipse
+                    cx="300"
+                    cy="244"
+                    rx="246"
+                    ry="104"
+                    transform="rotate(11 300 244)"
+                    stroke="url(#orbitStrokeB)"
+                    stroke-width="1.5"
+                    fill="none"
+                  />
+                </g>
 
-                  <!-- Preview Tab 2: Summary -->
-                  <div data-preview-panel="summary" hidden>
-                    <div class="mock-card">
-                      <div class="mock-card-heading">
-                        <span>Chapter / Section-wise Summary</span>
-                        <span class="mock-cite-tag">Complete</span>
-                      </div>
-                      <p class="mock-summary-body" style="margin-bottom:8px;">
-                        <strong>Section 3.1 Encoder &amp; Decoder Stacks (Pages 2–3):</strong> Uses 6 stacked identical layers combining multi-head self-attention and position-wise feed-forward networks with residual connections.
-                      </p>
-                      <p class="mock-summary-body">
-                        <strong>Section 3.2 Attention Mechanism (Pages 3–5):</strong> Multi-head attention projects queries, keys, and values across 8 parallel heads to attend to multiple representation subspaces.
-                      </p>
-                    </div>
-                  </div>
+                <!-- Sparkling 4-Point Stars & Ambient Particles -->
+                <g class="star-twinkle star-twinkle--1">
+                  <path d="M92 92 L94.2 98.8 L101 101 L94.2 103.2 L92 110 L89.8 103.2 L83 101 L89.8 98.8 Z" fill="#FFFFFF" filter="url(#softGlow)" />
+                </g>
+                <g class="star-twinkle star-twinkle--2">
+                  <path d="M512 152 L513.8 157.2 L519 159 L513.8 160.8 L512 166 L510.2 160.8 L505 159 L510.2 157.2 Z" fill="#DDD6FE" filter="url(#softGlow)" />
+                </g>
+                <g class="star-twinkle star-twinkle--3 ambient-fragment--desktop-only">
+                  <path d="M214 68 L215.6 72.4 L220 74 L215.6 75.6 L214 80 L212.4 75.6 L208 74 L212.4 72.4 Z" fill="#FFFFFF" />
+                </g>
+                <g class="star-twinkle star-twinkle--4 ambient-fragment--desktop-only">
+                  <path d="M388 64 L389.5 68.5 L394 70 L389.5 71.5 L388 76 L386.5 71.5 L382 70 L386.5 68.5 Z" fill="#C4B5FD" />
+                </g>
+                <circle class="ambient-dot ambient-fragment--desktop-only" cx="70" cy="274" r="3" fill="#DDD6FE" fill-opacity="0.85" />
+                <circle class="ambient-dot ambient-fragment--desktop-only" cx="536" cy="296" r="2.6" fill="#C4B5FD" fill-opacity="0.8" />
+                <circle class="ambient-dot" cx="176" cy="184" r="2.5" fill="#FFFFFF" fill-opacity="0.85" />
+                <circle class="ambient-dot" cx="408" cy="176" r="2.5" fill="#EDE9FE" fill-opacity="0.85" />
 
-                  <!-- Preview Tab 3: Chat -->
-                  <div data-preview-panel="chat" hidden>
-                    <div class="mock-chat-box">
-                      <div class="mock-card-heading"><span>Grounded Session Chat</span></div>
-                      <div class="mock-chat-q">How many attention heads are used in the base Transformer?</div>
-                      <div class="mock-chat-a" style="margin-bottom:8px;">
-                        The base model employs <strong>h = 8</strong> parallel attention heads, each with reduced dimension d_k = d_v = 64 <span class="mock-cite-tag">Page 5</span>.
-                      </div>
-                      <div class="mock-chat-q">Does the paper mention medical trial results?</div>
-                      <div class="mock-chat-a">
-                        The uploaded document does not contain sufficient information to answer this question.
-                      </div>
-                    </div>
-                  </div>
+                <!-- Luminous Purple Circular Platform & Reflections Underneath Book -->
+                <ellipse cx="300" cy="442" rx="224" ry="38" fill="url(#platformGlowGrad)" />
+                <ellipse cx="300" cy="440" rx="206" ry="26" stroke="#A78BFA" stroke-opacity="0.45" stroke-width="1.5" fill="none" />
+                <ellipse cx="300" cy="439" rx="164" ry="18" stroke="#EDE9FE" stroke-opacity="0.58" stroke-width="1.2" fill="none" />
 
-                  <!-- Preview Tab 4: Key Concepts -->
-                  <div data-preview-panel="concepts" hidden>
-                    <div class="mock-card">
-                      <div class="mock-card-heading"><span>Extracted Key Concepts</span></div>
-                      <div class="concepts-chips" style="margin-bottom:10px;">
-                        <span class="concept-chip">Self-Attention</span>
-                        <span class="concept-chip">Multi-Head Projection</span>
-                        <span class="concept-chip">Positional Encoding</span>
-                      </div>
-                      <p class="mock-summary-body" style="margin-bottom:6px;">
-                        <strong>Scaled Dot-Product Attention</strong> <span class="mock-cite-tag">Page 4</span>: Computes compatibility between queries and keys scaled by 1/√d_k before softmax.
-                      </p>
-                      <p class="mock-summary-body">
-                        <strong>Layer Normalization</strong> <span class="mock-cite-tag">Page 3</span>: Applied around residual sub-layer outputs to stabilize deep stack training.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                <!-- ========== LOWER-MIDDLE CENTERPIECE: 3D OPEN HARDCOVER BOOK ========== -->
+                <g class="book-float-group">
+                  <!-- Soft Floating Shadow -->
+                  <ellipse cx="300" cy="432" rx="190" ry="14" fill="#1E1B4B" fill-opacity="0.25" />
+
+                  <!-- Deep Purple 3D Hardcover Base & Beveled Edges -->
+                  <path
+                    d="M52 380 C138 362, 224 380, 300 400 C376 380, 462 362, 548 380 L542 396 C460 378, 376 396, 300 416 C224 396, 140 378, 58 396 Z"
+                    fill="#1E1B4B"
+                  />
+                  <path
+                    d="M52 372 C138 354, 224 372, 300 394 L300 404 C224 382, 138 364, 54 384 Z"
+                    fill="url(#coverLeftGrad)"
+                    stroke="#7C3AED"
+                    stroke-opacity="0.55"
+                    stroke-width="1"
+                  />
+                  <path
+                    d="M548 372 C462 354, 376 372, 300 394 L300 404 C376 382, 462 364, 546 384 Z"
+                    fill="url(#coverRightGrad)"
+                    stroke="#7C3AED"
+                    stroke-opacity="0.55"
+                    stroke-width="1"
+                  />
+                  <!-- Central Rounded Spine Heel -->
+                  <path d="M276 392 Q300 404 324 392 L322 414 Q300 426 278 414 Z" fill="url(#spineHeelGrad)" stroke="#8B5CF6" stroke-opacity="0.6" stroke-width="1" />
+
+                  <!-- Clearly Visible Layered Page Edges (Stacked Paper Thickness) -->
+                  <!-- Left Stacked Edge -->
+                  <path d="M64 368 C142 350, 226 368, 300 392 L300 398 C226 374, 142 356, 62 374 Z" fill="#C4B5FD" />
+                  <path d="M68 362 C144 344, 226 362, 300 388 L300 394 C226 368, 144 350, 66 368 Z" fill="url(#pageStackLeft)" />
+                  <path d="M72 357 C146 339, 228 357, 300 384" stroke="#F5F3FF" stroke-width="1.2" fill="none" />
+                  <path d="M70 361 C145 343, 227 361, 300 387" stroke="#A78BFA" stroke-opacity="0.6" stroke-width="0.9" fill="none" />
+                  <path d="M68 365 C144 347, 226 365, 300 391" stroke="#8B5CF6" stroke-opacity="0.35" stroke-width="0.9" fill="none" />
+                  <!-- Left Outer Fore-Edge Thickness -->
+                  <path d="M74 356 L98 250 L90 254 L66 364 Z" fill="#DDD6FE" stroke="#C4B5FD" stroke-width="0.7" />
+
+                  <!-- Right Stacked Edge -->
+                  <path d="M536 368 C458 350, 374 368, 300 392 L300 398 C374 374, 458 356, 538 374 Z" fill="#C4B5FD" />
+                  <path d="M532 362 C456 344, 374 362, 300 388 L300 394 C374 368, 456 350, 534 368 Z" fill="url(#pageStackRight)" />
+                  <path d="M528 357 C454 339, 372 357, 300 384" stroke="#F5F3FF" stroke-width="1.2" fill="none" />
+                  <path d="M530 361 C455 343, 373 361, 300 387" stroke="#A78BFA" stroke-opacity="0.6" stroke-width="0.9" fill="none" />
+                  <path d="M532 365 C456 347, 374 365, 300 391" stroke="#8B5CF6" stroke-opacity="0.35" stroke-width="0.9" fill="none" />
+                  <!-- Right Outer Fore-Edge Thickness -->
+                  <path d="M526 356 L502 250 L510 254 L534 364 Z" fill="#DDD6FE" stroke="#C4B5FD" stroke-width="0.7" />
+
+                  <!-- Phase 1: Left Curved Page with Realistic Typography -->
+                  <g class="book-page-left">
+                    <path
+                      d="M300 384 C230 356, 148 338, 74 356 L98 250 C172 232, 244 252, 300 282 Z"
+                      fill="url(#pageLeftSurface)"
+                      stroke="#DDD6FE"
+                      stroke-width="1.1"
+                    />
+                    <!-- Realistic Curved Printed Text Lines (Left Page) -->
+                    <path d="M116 266 Q162 258 206 267" stroke="#6D28D9" stroke-opacity="0.34" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                    <path d="M113 280 Q186 270 264 286" stroke="#A78BFA" stroke-opacity="0.68" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M110 291 Q184 281 262 297" stroke="#C4B5FD" stroke-opacity="0.78" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M107 302 Q180 292 254 308" stroke="#C4B5FD" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M104 313 Q172 304 238 318" stroke="#C4B5FD" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M101 325 Q176 315 256 330" stroke="#DDD6FE" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M98 336 Q172 326 244 340" stroke="#DDD6FE" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M95 346 Q156 338 214 349" stroke="#DDD6FE" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round" fill="none" />
+                  </g>
+
+                  <!-- Phase 1: Right Curved Page with Realistic Typography -->
+                  <g class="book-page-right">
+                    <path
+                      d="M300 384 C370 356, 452 338, 526 356 L502 250 C428 232, 356 252, 300 282 Z"
+                      fill="url(#pageRightSurface)"
+                      stroke="#DDD6FE"
+                      stroke-width="1.1"
+                    />
+                    <!-- Realistic Curved Printed Text Lines (Right Page) -->
+                    <path d="M336 270 Q396 258 456 266" stroke="#6D28D9" stroke-opacity="0.34" stroke-width="3.2" stroke-linecap="round" fill="none" />
+                    <path d="M334 286 Q412 270 486 280" stroke="#A78BFA" stroke-opacity="0.68" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M336 297 Q414 281 489 291" stroke="#C4B5FD" stroke-opacity="0.78" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M340 308 Q416 292 492 302" stroke="#C4B5FD" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M342 319 Q414 304 476 312" stroke="#C4B5FD" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M338 331 Q416 315 496 325" stroke="#DDD6FE" stroke-opacity="0.88" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M340 342 Q418 327 498 336" stroke="#DDD6FE" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round" fill="none" />
+                    <path d="M346 351 Q410 339 468 346" stroke="#DDD6FE" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round" fill="none" />
+                  </g>
+
+                  <!-- Central Spine Warm-White & Purple Illumination Core -->
+                  <ellipse class="book-spine-glow" cx="300" cy="316" rx="84" ry="64" fill="url(#spineBurstGrad)" />
+                  <path class="book-spine-glow" d="M274 382 L292 222 L308 222 L326 382 Z" fill="url(#spinePillarGrad)" />
+                  <line x1="300" y1="282" x2="300" y2="386" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2.4" stroke-linecap="round" />
+                </g>
+
+                <!-- ========== CURVED CONVERGENCE TRAJECTORY PATHS (PDF + AI -> CENTER) ========== -->
+                <path class="merge-guide-path" d="M180 288 C192 216, 224 164, 300 128" stroke="#C4B5FD" stroke-width="1.8" stroke-linecap="round" fill="none" />
+                <path class="merge-guide-path" d="M420 288 C408 216, 376 164, 300 128" stroke="#A78BFA" stroke-width="1.8" stroke-linecap="round" fill="none" />
+                <path class="merge-guide-path merge-guide-path--outer" d="M138 176 C188 156, 242 138, 300 128" stroke="#DDD6FE" stroke-width="1.3" stroke-linecap="round" fill="none" />
+                <path class="merge-guide-path merge-guide-path--outer" d="M452 220 C412 184, 362 150, 300 128" stroke="#C4B5FD" stroke-width="1.3" stroke-linecap="round" fill="none" />
+
+                <!-- ========== SECTION 4 & 7: THREE REFERENCE FLOATING ELEMENTS ========== -->
+                <!-- A. PDF Document (Above left side of book, 3D tilted floating sheet) -->
+                <g class="float-ref-pdf" filter="url(#cardGlowShadow)">
+                  <g transform="translate(88, 108) rotate(-7 30 38)">
+                    <rect x="0" y="0" width="60" height="76" rx="8" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.4" />
+                    <!-- Folded Upper-Right Corner -->
+                    <path d="M43 0 L60 17 L43 17 Z" fill="#EDE9FE" />
+                    <path d="M43 0 L43 17 L60 17" stroke="#C4B5FD" stroke-width="1.1" fill="none" />
+                    <!-- Purple PDF Label -->
+                    <rect x="9" y="12" width="28" height="14" rx="4" fill="url(#badgePurple)" />
+                    <text x="14.5" y="21.5" fill="#FFFFFF" font-size="7.5" font-weight="800" font-family="Inter, sans-serif" letter-spacing="0.04em">PDF</text>
+                    <!-- Subtle Purple Document Lines -->
+                    <line x1="9" y1="36" x2="50" y2="36" stroke="#8B5CF6" stroke-width="2.6" stroke-linecap="round" />
+                    <line x1="9" y1="45" x2="46" y2="45" stroke="#C4B5FD" stroke-width="2.2" stroke-linecap="round" />
+                    <line x1="9" y1="54" x2="49" y2="54" stroke="#DDD6FE" stroke-width="2.2" stroke-linecap="round" />
+                    <line x1="9" y1="63" x2="36" y2="63" stroke="#DDD6FE" stroke-width="2.2" stroke-linecap="round" />
+                  </g>
+                </g>
+
+                <!-- C. Message / Document Card (Above right side of book, rounded speech-bubble card) -->
+                <g class="float-ref-message" filter="url(#cardGlowShadow)">
+                  <g transform="translate(410, 74) rotate(5 42 28)">
+                    <path
+                      d="M12 0 H74 A12 12 0 0 1 86 12 V42 A12 12 0 0 1 74 54 H30 L17 65 L19 54 H12 A12 12 0 0 1 0 42 V12 A12 12 0 0 1 12 0 Z"
+                      fill="#FFFFFF"
+                      stroke="#DDD6FE"
+                      stroke-width="1.4"
+                    />
+                    <line x1="14" y1="17" x2="56" y2="17" stroke="#7C3AED" stroke-width="3" stroke-linecap="round" />
+                    <line x1="14" y1="28" x2="70" y2="28" stroke="#A78BFA" stroke-width="2.4" stroke-linecap="round" />
+                    <line x1="14" y1="38" x2="60" y2="38" stroke="#DDD6FE" stroke-width="2.4" stroke-linecap="round" />
+                  </g>
+                </g>
+
+                <!-- B. AI Chip (Towards the right, square purple processor with circuit pins) -->
+                <g class="float-ref-chip" filter="url(#cardGlowShadow)">
+                  <g transform="translate(428, 186) rotate(4 32 32)">
+                    <!-- Circuit Pins Around All 4 Edges -->
+                    <g stroke="#C4B5FD" stroke-width="2.4" stroke-linecap="round">
+                      <line x1="20" y1="0" x2="20" y2="8" />
+                      <line x1="32" y1="0" x2="32" y2="8" />
+                      <line x1="44" y1="0" x2="44" y2="8" />
+                      <line x1="20" y1="56" x2="20" y2="64" />
+                      <line x1="32" y1="56" x2="32" y2="64" />
+                      <line x1="44" y1="56" x2="44" y2="64" />
+                      <line x1="0" y1="20" x2="8" y2="20" />
+                      <line x1="0" y1="32" x2="8" y2="32" />
+                      <line x1="0" y1="44" x2="8" y2="44" />
+                      <line x1="56" y1="20" x2="64" y2="20" />
+                      <line x1="56" y1="32" x2="64" y2="32" />
+                      <line x1="56" y1="44" x2="64" y2="44" />
+                    </g>
+                    <!-- Glowing Violet Chip Housing -->
+                    <rect x="8" y="8" width="48" height="48" rx="10" fill="url(#aiChipBody)" stroke="#DDD6FE" stroke-width="1.6" />
+                    <rect x="13" y="13" width="38" height="38" rx="7" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1" />
+                    <!-- White AI Lettering -->
+                    <text
+                      x="32"
+                      y="38.5"
+                      text-anchor="middle"
+                      fill="#FFFFFF"
+                      font-size="18"
+                      font-weight="800"
+                      font-family="Manrope, Inter, sans-serif"
+                      letter-spacing="0.04em"
+                    >AI</text>
+                  </g>
+                </g>
+
+                <!-- ========== PHASES 2–5: EMERGING PDF & AI STREAMS CONVERGING INTO KNOWLEDGE ========== -->
+                <!-- Phase 2: PDF Elements Emerging from Book Center/Left Page -> Center Convergence -->
+                <g class="pdf-emerge-1">
+                  <g transform="translate(182, 248)">
+                    <rect x="0" y="0" width="36" height="44" rx="6" fill="#FFFFFF" stroke="#A78BFA" stroke-width="1.3" />
+                    <path d="M26 0 L36 10 L26 10 Z" fill="#EDE9FE" />
+                    <rect x="5" y="7" width="17" height="8" rx="2.5" fill="#6D28D9" />
+                    <text x="7.5" y="13" fill="#FFFFFF" font-size="5" font-weight="700" font-family="Inter, sans-serif">PDF</text>
+                    <line x1="5" y1="21" x2="29" y2="21" stroke="#8B5CF6" stroke-width="2" stroke-linecap="round" />
+                    <line x1="5" y1="28" x2="26" y2="28" stroke="#C4B5FD" stroke-width="1.8" stroke-linecap="round" />
+                    <line x1="5" y1="35" x2="20" y2="35" stroke="#DDD6FE" stroke-width="1.8" stroke-linecap="round" />
+                  </g>
+                </g>
+
+                <g class="pdf-emerge-2">
+                  <g transform="translate(216, 260)">
+                    <rect x="0" y="0" width="26" height="30" rx="5" fill="#FAF8FF" stroke="#C4B5FD" stroke-width="1.2" />
+                    <line x1="5" y1="9" x2="20" y2="9" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" />
+                    <line x1="5" y1="15" x2="18" y2="15" stroke="#C4B5FD" stroke-width="1.8" stroke-linecap="round" />
+                    <line x1="5" y1="21" x2="14" y2="21" stroke="#DDD6FE" stroke-width="1.8" stroke-linecap="round" />
+                  </g>
+                </g>
+
+                <!-- Phase 3: AI Elements Emerging from Book Center/Right Page -> Center Convergence -->
+                <g class="ai-emerge-1">
+                  <g transform="translate(382, 248)">
+                    <rect x="2" y="2" width="32" height="32" rx="8" fill="url(#aiChipBody)" stroke="#DDD6FE" stroke-width="1.3" />
+                    <text x="18" y="22.5" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800" font-family="Manrope, sans-serif">AI</text>
+                  </g>
+                </g>
+
+                <g class="ai-emerge-2">
+                  <g transform="translate(352, 262)">
+                    <circle cx="14" cy="14" r="13" fill="#F5F3FF" fill-opacity="0.96" stroke="#8B5CF6" stroke-width="1.2" />
+                    <line x1="8" y1="10" x2="20" y2="10" stroke="#7C3AED" stroke-width="1.2" />
+                    <line x1="8" y1="10" x2="14" y2="20" stroke="#7C3AED" stroke-width="1.2" />
+                    <line x1="20" y1="10" x2="14" y2="20" stroke="#7C3AED" stroke-width="1.2" />
+                    <circle cx="8" cy="10" r="2.6" fill="#6D28D9" />
+                    <circle cx="20" cy="10" r="2.6" fill="#7C3AED" />
+                    <circle cx="14" cy="20" r="2.8" fill="#4C1D95" />
+                  </g>
+                </g>
+
+                <!-- Phase 4 & 5: Merge Burst, Trails, Particles & Unified Glowing Knowledge Object -->
+                <circle class="merge-flash-ring" cx="300" cy="128" r="38" stroke="#DDD6FE" stroke-width="2.2" fill="none" filter="url(#softGlow)" />
+
+                <g class="knowledge-trail">
+                  <rect x="298.5" y="102" width="3" height="68" rx="1.5" fill="url(#trailGrad)" />
+                  <rect x="285" y="116" width="1.8" height="46" rx="0.9" fill="url(#trailGrad)" />
+                  <rect x="313.2" y="116" width="1.8" height="46" rx="0.9" fill="url(#trailGrad)" />
+                </g>
+
+                <circle class="knowledge-particle" style="--px: -20px;" cx="284" cy="128" r="3" fill="#FFFFFF" />
+                <circle class="knowledge-particle" style="--px: 20px; animation-delay: 0.16s;" cx="316" cy="130" r="2.8" fill="#DDD6FE" />
+                <circle class="knowledge-particle knowledge-particle--extra" style="--px: -30px; animation-delay: 0.32s;" cx="274" cy="140" r="2.2" fill="#A78BFA" />
+                <circle class="knowledge-particle knowledge-particle--extra" style="--px: 30px; animation-delay: 0.24s;" cx="326" cy="138" r="2.2" fill="#C4B5FD" />
+
+                <!-- Unified Knowledge Object (Glowing Knowledge Orb + Minimal Open Book + Spark) -->
+                <g class="knowledge-unified-group" filter="url(#heavyGlow)">
+                  <circle cx="300" cy="128" r="37" stroke="#DDD6FE" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="4 4" fill="none" />
+                  <circle cx="300" cy="128" r="28" fill="url(#knowledgeOrbGrad)" stroke="#FFFFFF" stroke-width="1.5" />
+                  <path
+                    d="M285 133 C290 130 296 131 300 134 C304 131 310 130 315 133 L315 122 C310 119 304 120 300 123 C296 120 290 119 285 122 Z"
+                    fill="#FFFFFF"
+                    fill-opacity="0.96"
+                  />
+                  <line x1="300" y1="123" x2="300" y2="134" stroke="#6D28D9" stroke-width="1.4" stroke-linecap="round" />
+                  <path d="M300 105 L302.3 112 L309.5 114.2 L302.3 116.4 L300 123.5 L297.7 116.4 L290.5 114.2 L297.7 112 Z" fill="#FFFFFF" />
+                </g>
+              </svg>
             </div>
           </div>
         </div>
@@ -666,75 +918,6 @@
         </div>
       </section>
 
-      <!-- Transparent Pricing Section -->
-      <section class="pricing-section" id="pricing">
-        <div class="container">
-          <div class="section-header" data-reveal>
-            <div class="section-eyebrow">PRICING</div>
-            <h2 class="section-title">Start Free. Learn Without Limits.</h2>
-            <p class="section-subtitle">
-              Full RAG summarization, grounded PDF chat, and key concept extraction available directly in the PageWise workspace.
-            </p>
-          </div>
-
-          <div class="pricing-grid">
-            <article class="pricing-card pricing-card--featured" data-reveal>
-              <div>
-                <div class="pricing-tier">Personal Workspace</div>
-                <div class="pricing-price">$0 <span>/ free forever</span></div>
-                <p class="pricing-desc">Everything built into PageWise for students, researchers, and everyday PDF study.</p>
-                <ul class="pricing-list">
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>PDF extraction, chunking &amp; ChromaDB indexing</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Complete, section, short &amp; detailed summaries</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Grounded chat with page-number citations</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Key concepts &amp; Markdown study exports</span>
-                  </li>
-                </ul>
-              </div>
-              <a href="/login" class="btn btn-primary" data-workspace-link>Start Learning Free</a>
-            </article>
-
-            <article class="pricing-card" data-reveal style="--reveal-delay: 80ms;">
-              <div>
-                <div class="pricing-tier">Self-Hosted API</div>
-                <div class="pricing-price">BYO Key <span>/ Groq + local store</span></div>
-                <p class="pricing-desc">Run the FastAPI RAG backend and vector store privately with your own environment variables.</p>
-                <ul class="pricing-list">
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Configurable Groq model &amp; chunk parameters</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Local SentenceTransformers embeddings</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>Strict per-session ChromaDB data isolation</span>
-                  </li>
-                  <li>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
-                    <span>REST API endpoints ready for custom clients</span>
-                  </li>
-                </ul>
-              </div>
-              <button type="button" class="btn btn-secondary" data-open-demo>Inspect Interactive Demo</button>
-            </article>
-          </div>
-        </div>
-      </section>
-
       <!-- Final Call-to-Action Section -->
       <section class="cta-section" id="cta">
         <div class="container">
@@ -784,7 +967,6 @@
             <ul class="footer-links">
               <li><a href="#features">Features</a></li>
               <li><a href="#how-it-works">How It Works</a></li>
-              <li><a href="#pricing">Pricing</a></li>
             </ul>
           </div>
 
@@ -814,118 +996,6 @@
         </div>
       </div>
     </footer>
-
-    <!-- Interactive Product Demo Modal -->
-    <div
-      class="modal-backdrop"
-      id="demo-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="demo-modal-title"
-      aria-hidden="true"
-    >
-      <div class="modal-dialog">
-        <div class="modal-header">
-          <div>
-            <h2 class="modal-title" id="demo-modal-title">PageWise Interactive RAG Walkthrough</h2>
-            <p class="modal-subtitle">
-              See how PageWise indexes a PDF and grounds every answer, summary, and concept in retrieved chunks.
-            </p>
-          </div>
-          <button type="button" class="modal-close" id="demo-modal-close" aria-label="Close demo modal">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="demo-tabs" role="tablist" aria-label="Demo steps">
-          <button type="button" class="demo-tab is-active" data-demo-step="ingest" role="tab" aria-selected="true">
-            1. Upload &amp; Index
-          </button>
-          <button type="button" class="demo-tab" data-demo-step="qa" role="tab" aria-selected="false">
-            2. Chat &amp; Citations
-          </button>
-          <button type="button" class="demo-tab" data-demo-step="summary" role="tab" aria-selected="false">
-            3. Batch Summary
-          </button>
-        </div>
-
-        <div class="demo-stage">
-          <div data-demo-panel="ingest">
-            <div class="panel-surface">
-              <div class="panel-header-bar">
-                <span class="panel-title">Document Ingestion Pipeline</span>
-                <span class="mock-ready-badge">Indexed</span>
-              </div>
-              <p class="summary-preview-block" style="margin:0 0 10px; font-size:0.86rem; color:#475569;">
-                When you upload a PDF, PageWise extracts page-numbered text with <strong>PyMuPDF</strong>, splits it with <strong>RecursiveCharacterTextSplitter</strong>, generates 384-d vectors via <strong>all-MiniLM-L6-v2</strong>, and stores them in <strong>ChromaDB</strong> scoped to your session.
-              </p>
-              <div class="concept-mini-card">
-                <div class="concept-mini-head">
-                  <span>Attention_Is_All_You_Need.pdf</span>
-                  <span class="concept-page-tag">15 pages • 42 chunks</span>
-                </div>
-                <p>Metadata stored per chunk: session_id, document_id, document_name, page_number, chunk_id.</p>
-              </div>
-            </div>
-          </div>
-
-          <div data-demo-panel="qa" hidden>
-            <div class="panel-surface">
-              <div class="panel-header-bar">
-                <span class="panel-title">Try a Sample Question</span>
-                <span class="panel-meta">Strict PDF grounding</span>
-              </div>
-              <div class="mode-pills" style="margin-bottom:12px;">
-                <button type="button" class="mode-pill is-selected" data-qa-preset="attention">Scaled attention?</button>
-                <button type="button" class="mode-pill" data-qa-preset="positional">Positional encoding?</button>
-                <button type="button" class="mode-pill" data-qa-preset="missing">Out-of-scope test</button>
-              </div>
-              <div class="chat-thread">
-                <div class="chat-bubble-user" id="demo-qa-question">
-                  Why does scaled dot-product attention divide by √d_k?
-                </div>
-                <div class="chat-bubble-ai">
-                  <div id="demo-qa-answer">
-                    For large values of d_k, dot products grow large in magnitude, pushing the softmax function into regions with extremely small gradients. Scaling by 1/√d_k counteracts this effect.
-                  </div>
-                  <div class="source-box" id="demo-qa-citation">
-                    <div class="source-box-head">
-                      <span id="demo-qa-page">Page 4 • doc_attn_p4_c11</span>
-                      <span id="demo-qa-score">Similarity 0.91</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div data-demo-panel="summary" hidden>
-            <div class="panel-surface">
-              <div class="panel-header-bar">
-                <span class="panel-title">RAG Map-Reduce Summarization</span>
-                <span class="panel-meta">7 controlled batches → final synthesis</span>
-              </div>
-              <p style="margin:0 0 10px; font-size:0.84rem; color:#475569;">
-                Instead of stuffing an entire PDF into one prompt, PageWise summarizes indexed chunks in batches and merges intermediate summaries while preserving <code>[Page X]</code> citations.
-              </p>
-              <ul class="summary-bullets">
-                <li><strong>Complete / Detailed:</strong> Full thematic overview with supporting evidence.</li>
-                <li><strong>Chapter / Section-wise:</strong> Sequential breakdown grouped by page ranges.</li>
-                <li><strong>Short / Important Points / Key Concepts:</strong> Crisp bullet takeaways and definitions.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div class="demo-footer">
-          <span style="font-size:0.84rem; color:#64748b;">Ready to test with your own PDF?</span>
-          <a href="/login" class="btn btn-primary btn-sm" data-workspace-link>Open PageWise Workspace</a>
-        </div>
-      </div>
-    </div>
 
     <script type="module" src="/landing/assets/js/main.js"></script>
   </body>

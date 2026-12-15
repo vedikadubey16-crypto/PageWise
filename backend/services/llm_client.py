@@ -1,11 +1,12 @@
 """Groq LLM client factory and safe invocation helpers."""
 
-from typing import Any, Sequence
-
-from langchain_core.messages import BaseMessage
-from langchain_groq import ChatGroq
+from typing import TYPE_CHECKING, Any, Sequence
 
 from backend.config import get_settings
+
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+    from langchain_groq import ChatGroq
 
 
 class LLMConfigurationError(RuntimeError):
@@ -16,13 +17,15 @@ class LLMInvocationError(RuntimeError):
     """Raised when the Groq API call fails at runtime."""
 
 
-def get_chat_llm(temperature: float | None = None) -> ChatGroq:
+def get_chat_llm(temperature: float | None = None) -> "ChatGroq":
     """Create a configured ChatGroq instance from environment settings."""
     settings = get_settings()
     if not settings.is_groq_configured:
         raise LLMConfigurationError(
             "GROQ_API_KEY is not configured. Set a valid GROQ_API_KEY in your .env file."
         )
+
+    from langchain_groq import ChatGroq
 
     effective_temp = settings.llm_temperature if temperature is None else temperature
     return ChatGroq(
@@ -50,7 +53,7 @@ def extract_message_text(response: Any) -> str:
     return str(content).strip()
 
 
-def invoke_llm(llm: Any, messages: Sequence[BaseMessage]) -> str:
+def invoke_llm(llm: Any, messages: Sequence["BaseMessage"]) -> str:
     """Invoke a LangChain chat model with structured error wrapping."""
     try:
         response = llm.invoke(list(messages))

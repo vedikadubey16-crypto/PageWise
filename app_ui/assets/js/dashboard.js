@@ -1,6 +1,9 @@
 /* Protected PageWise Dashboard logic: auth guard, sidebar nav, upload, library, and AI tools */
 
 import { apiFetch } from "./auth-common.js";
+import { initQuizModule } from "./quiz.js";
+
+let quizController = null;
 
 const state = {
   user: null,
@@ -80,8 +83,11 @@ function switchView(viewName) {
   });
   setMobileSidebar(false);
 
-  if (["summary", "chat", "concepts"].includes(viewName)) {
+  if (["summary", "chat", "concepts", "quiz"].includes(viewName)) {
     syncWorkspaceSelectors();
+  }
+  if (viewName === "quiz" && quizController) {
+    quizController.onViewActivated();
   }
 }
 
@@ -302,7 +308,7 @@ function syncWorkspaceSelectors() {
   if (!state.activeDocId && indexedDocs.length) {
     state.activeDocId = indexedDocs[0].document_id;
   }
-  ["summary-doc-select", "chat-doc-select", "concepts-doc-select"].forEach((id) => {
+  ["summary-doc-select", "chat-doc-select", "concepts-doc-select", "quiz-doc-select"].forEach((id) => {
     const sel = document.getElementById(id);
     if (!sel) return;
     if (!indexedDocs.length) {
@@ -532,4 +538,5 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   initWorkspaceTools();
+  quizController = initQuizModule({ onActivityUpdate: refreshOverview });
 });

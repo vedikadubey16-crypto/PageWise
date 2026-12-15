@@ -3,14 +3,14 @@
 from dataclasses import dataclass
 from pathlib import Path
 import threading
-from typing import Optional
-
-import chromadb
-from chromadb.api.models.Collection import Collection
+from typing import TYPE_CHECKING, Optional
 
 from backend.config import get_settings
 from backend.services.pdf_processor import ProcessedChunk
 from backend.utils.text_utils import chunk_batches
+
+if TYPE_CHECKING:
+    from chromadb.api.models.Collection import Collection
 
 
 @dataclass(frozen=True)
@@ -45,12 +45,14 @@ class VectorStore:
         persist_dir: Optional[Path] = None,
         collection_name: Optional[str] = None,
     ) -> None:
+        import chromadb
+
         settings = get_settings()
         self._persist_dir = persist_dir or settings.resolved_chroma_dir
         self._collection_name = collection_name or settings.chroma_collection_name
         self._persist_dir.mkdir(parents=True, exist_ok=True)
         self._client = chromadb.PersistentClient(path=str(self._persist_dir))
-        self._collection: Collection = self._client.get_or_create_collection(
+        self._collection: "Collection" = self._client.get_or_create_collection(
             name=self._collection_name,
             metadata={"hnsw:space": "cosine"},
         )

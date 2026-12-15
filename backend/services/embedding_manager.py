@@ -1,11 +1,12 @@
 """Sentence Transformers embedding manager."""
 
 import threading
-from typing import Optional
-
-from sentence_transformers import SentenceTransformer
+from typing import TYPE_CHECKING, Optional
 
 from backend.config import get_settings
+
+if TYPE_CHECKING:
+    from sentence_transformers import SentenceTransformer
 
 
 class EmbeddingManager:
@@ -13,17 +14,19 @@ class EmbeddingManager:
 
     def __init__(self, model_name: Optional[str] = None) -> None:
         self._model_name = model_name or get_settings().embedding_model
-        self._model: Optional[SentenceTransformer] = None
+        self._model: Optional["SentenceTransformer"] = None
         self._lock = threading.Lock()
 
     @property
     def model_name(self) -> str:
         return self._model_name
 
-    def _get_model(self) -> SentenceTransformer:
+    def _get_model(self) -> "SentenceTransformer":
         if self._model is None:
             with self._lock:
                 if self._model is None:
+                    from sentence_transformers import SentenceTransformer
+
                     self._model = SentenceTransformer(self._model_name)
         return self._model
 

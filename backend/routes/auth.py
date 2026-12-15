@@ -15,7 +15,7 @@ from backend.models.auth_schemas import (
     UserPublic,
 )
 from backend.services.auth_store import AuthError, get_auth_store
-from backend.services.email_service import send_otp_email
+from backend.services.email_service import EmailDeliveryError, send_otp_email
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
@@ -68,7 +68,13 @@ def register(payload: RegisterRequest) -> AuthResponse:
     except AuthError as exc:
         _raise_http_auth_error(exc)
 
-    send_otp_email(user.email, otp_code, purpose="register")
+    try:
+        send_otp_email(user.email, otp_code, purpose="register")
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
     return AuthResponse(
         authenticated=False,
         requires_otp=True,
@@ -114,7 +120,13 @@ def resend_otp(payload: ResendOTPRequest) -> dict:
     except AuthError as exc:
         _raise_http_auth_error(exc)
 
-    send_otp_email(payload.email.strip().lower(), otp_code, purpose=payload.purpose)
+    try:
+        send_otp_email(payload.email.strip().lower(), otp_code, purpose=payload.purpose)
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
     return {
         "sent": True,
         "message": "A new verification code has been sent to your email.",
@@ -140,7 +152,13 @@ def login(
 
     if pending_otp is not None:
         clean_email = payload.email.strip().lower()
-        send_otp_email(clean_email, pending_otp, purpose="register")
+        try:
+            send_otp_email(clean_email, pending_otp, purpose="register")
+        except EmailDeliveryError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
         return AuthResponse(
             authenticated=False,
             requires_otp=True,
@@ -173,7 +191,13 @@ def forgot_password(payload: ForgotPasswordRequest) -> dict:
         _raise_http_auth_error(exc)
 
     if otp_code:
-        send_otp_email(payload.email.strip().lower(), otp_code, purpose="reset")
+        try:
+            send_otp_email(payload.email.strip().lower(), otp_code, purpose="reset")
+        except EmailDeliveryError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
 
     return {
         "sent": True,

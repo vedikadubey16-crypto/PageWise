@@ -18,6 +18,8 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("CHROMA_PERSIST_DIR", str(chroma_dir))
     monkeypatch.setenv("CHROMA_COLLECTION_NAME", f"test_col_{os.getpid()}")
     monkeypatch.setenv("GROQ_API_KEY", "test_groq_key_placeholder")
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("APP_ENV", "development")
     get_settings.cache_clear()
     yield {"data_dir": data_dir, "chroma_dir": chroma_dir}
     get_settings.cache_clear()

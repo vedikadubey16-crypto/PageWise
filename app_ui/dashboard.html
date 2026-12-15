@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
     <link rel="stylesheet" href="/landing/assets/css/base.css" />
     <link rel="stylesheet" href="/app-ui/assets/css/dashboard.css" />
+    <link rel="stylesheet" href="/app-ui/assets/css/quiz.css" />
   </head>
   <body>
     <div class="dash-shell">
@@ -79,6 +80,13 @@
                 <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
               </svg>
               <span>Key Concepts</span>
+            </button>
+            <button type="button" class="dash-nav-btn" data-dash-view="quiz">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M9 11l3 3L22 4" />
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+              </svg>
+              <span>Quiz</span>
             </button>
             <button type="button" class="dash-nav-btn" data-dash-view="activity">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -365,6 +373,126 @@
                 <button type="button" class="btn btn-primary btn-sm" id="run-concepts-btn">Extract Key Concepts</button>
               </div>
               <div id="concepts-output" class="workspace-output-box" hidden></div>
+            </div>
+          </section>
+
+          <!-- Quiz & Learning Analytics View -->
+          <section data-view-panel="quiz" hidden>
+            <div class="welcome-row">
+              <div>
+                <h1 class="welcome-title">PDF Quiz &amp; Learning Analytics</h1>
+                <p class="welcome-subtitle">Test your understanding with PDF-grounded questions and track topic mastery.</p>
+              </div>
+            </div>
+
+            <div id="quiz-alert" class="quiz-alert" role="alert" hidden></div>
+
+            <div class="quiz-grid-2">
+              <div>
+                <!-- Quiz Setup -->
+                <div class="dash-card" id="quiz-setup-card" style="margin-bottom:20px;">
+                  <div class="dash-card-header">
+                    <h2 class="dash-card-title">Configure Quiz</h2>
+                  </div>
+                  <div class="quiz-form-grid">
+                    <div class="quiz-field">
+                      <label for="quiz-doc-select">Uploaded PDF</label>
+                      <select id="quiz-doc-select" class="quiz-control"></select>
+                    </div>
+                    <div class="quiz-field">
+                      <label for="quiz-mode-select">Quiz Mode</label>
+                      <select id="quiz-mode-select" class="quiz-control">
+                        <option value="quick">Quick Quiz (5 questions)</option>
+                        <option value="topic_wise">Topic-Wise Quiz</option>
+                        <option value="practice">Practice Test (10 or 20 questions)</option>
+                      </select>
+                    </div>
+                    <div class="quiz-field">
+                      <label for="quiz-difficulty-select">Difficulty Level</label>
+                      <select id="quiz-difficulty-select" class="quiz-control">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                      </select>
+                    </div>
+                    <div class="quiz-field">
+                      <label for="quiz-format-select">Question Format</label>
+                      <select id="quiz-format-select" class="quiz-control">
+                        <option value="mcq">Multiple Choice (MCQ)</option>
+                        <option value="true_false">True / False</option>
+                        <option value="mixed">Mixed (MCQ + True/False)</option>
+                      </select>
+                    </div>
+                    <div class="quiz-field" id="quiz-practice-count-wrap" hidden>
+                      <label for="quiz-practice-count">Number of Questions</label>
+                      <select id="quiz-practice-count" class="quiz-control">
+                        <option value="10">10 Questions</option>
+                        <option value="20">20 Questions</option>
+                      </select>
+                    </div>
+                    <div class="quiz-field" id="quiz-topic-wrap" style="grid-column:1 / -1;" hidden>
+                      <label for="quiz-topic-select">Select Topic from PDF</label>
+                      <div style="display:flex; gap:8px; margin-bottom:8px;">
+                        <select id="quiz-topic-select" class="quiz-control"></select>
+                        <button type="button" class="btn btn-secondary btn-sm" id="quiz-load-topics-btn">Refresh Topics</button>
+                      </div>
+                      <input type="text" id="quiz-custom-topic" class="quiz-control" placeholder="Or type a specific topic from this PDF (optional)" />
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="quiz-generate-btn">Generate Quiz</button>
+                </div>
+
+                <!-- Interactive Quiz Player -->
+                <div class="dash-card" id="quiz-player-card" style="margin-bottom:20px;" hidden>
+                  <div class="quiz-meta-bar">
+                    <div>
+                      <h2 class="dash-card-title" id="quiz-active-title">Quiz</h2>
+                      <div class="quiz-badges" id="quiz-active-badges" style="margin-top:8px;"></div>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="quiz-exit-btn">Back to Setup</button>
+                  </div>
+                  <div class="quiz-progress-wrap">
+                    <div class="quiz-progress-head">
+                      <span id="quiz-progress-label">Question 1 of 5</span>
+                      <span id="quiz-answered-label">0 of 5 answered</span>
+                    </div>
+                    <div class="progress-track">
+                      <div class="progress-fill" id="quiz-player-progress-fill" style="width:20%;"></div>
+                    </div>
+                  </div>
+                  <div id="quiz-question-container"></div>
+                  <div class="quiz-nav-bar">
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn btn-secondary btn-sm" id="quiz-prev-btn">Previous</button>
+                      <button type="button" class="btn btn-secondary btn-sm" id="quiz-next-btn">Next</button>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" id="quiz-submit-btn">Submit Quiz</button>
+                  </div>
+                </div>
+
+                <!-- Post-Submission Results -->
+                <div class="dash-card" id="quiz-results-card" hidden></div>
+              </div>
+
+              <!-- Cumulative Learning Analytics -->
+              <aside class="dash-card">
+                <div class="dash-card-header">
+                  <h2 class="dash-card-title">Learning Analytics</h2>
+                </div>
+                <div id="quiz-analytics-panel"></div>
+              </aside>
+            </div>
+
+            <!-- Submission Confirmation Dialog -->
+            <div class="quiz-modal-backdrop" id="quiz-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="quiz-confirm-title" hidden>
+              <div class="quiz-modal-box">
+                <h3 id="quiz-confirm-title" style="margin:0 0 8px; font-family:var(--font-display); color:#0f172a;">Submit Quiz?</h3>
+                <p id="quiz-confirm-summary" style="margin:0 0 18px; font-size:0.9rem; color:#475569;"></p>
+                <div style="display:flex; justify-content:flex-end; gap:10px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="quiz-confirm-cancel">Review Answers</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="quiz-confirm-submit">Confirm &amp; Submit</button>
+                </div>
+              </div>
             </div>
           </section>
 

@@ -5,6 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from dotenv import load_dotenv
+from pathlib import Path
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from backend.config import PROJECT_ROOT, get_settings
 from backend.routes.auth import router as auth_router
@@ -12,6 +15,7 @@ from backend.routes.chat import router as chat_router
 from backend.routes.dashboard import router as dashboard_router
 from backend.routes.health import router as health_router
 from backend.routes.landing import router as landing_router
+from backend.routes.quiz import router as quiz_router
 from backend.routes.summary import router as summary_router
 from backend.routes.upload import router as upload_router
 
@@ -46,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(dashboard_router)
+    app.include_router(quiz_router)
     app.include_router(upload_router)
     app.include_router(chat_router)
     app.include_router(summary_router)

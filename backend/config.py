@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     app_name: str = "PageWise API"
     app_version: str = "1.0.0"
+    app_env: str = Field(default="development", validation_alias="APP_ENV")
 
     # LLM configuration
     groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
@@ -59,6 +60,8 @@ class Settings(BaseSettings):
     smtp_user: str = Field(default="", validation_alias="SMTP_USER")
     smtp_password: str = Field(default="", validation_alias="SMTP_PASSWORD")
     smtp_from: str = Field(default="", validation_alias="SMTP_FROM")
+    smtp_from_email: str = Field(default="", validation_alias="SMTP_FROM_EMAIL")
+    smtp_from_name: str = Field(default="PageWise", validation_alias="SMTP_FROM_NAME")
     google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
 
     @property
@@ -74,7 +77,27 @@ class Settings(BaseSettings):
     @property
     def is_groq_configured(self) -> bool:
         key = (self.groq_api_key or "").strip()
-        return bool(key) and key != "your_groq_api_key_here"
+        return bool(key)
+
+    @property
+    def is_production(self) -> bool:
+        return (self.app_env or "").strip().lower() in {"prod", "production"}
+
+    @property
+    def effective_smtp_from_email(self) -> str:
+        return (
+            self.smtp_from_email.strip()
+            or self.smtp_from.strip()
+            or self.smtp_user.strip()
+        )
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        return bool(
+            self.smtp_host.strip()
+            and self.smtp_user.strip()
+            and self.smtp_password.strip()
+        )
 
 
 @lru_cache

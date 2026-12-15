@@ -1,34 +1,12 @@
-/* Subtle, purposeful motion respecting reduced-motion preferences */
+/* Purposeful CSS animations for PageWise hero, 3D open book, orbital trails, and PDF+AI convergence */
 
 @keyframes ambientDrift {
-  0% {
+  0%,
+  100% {
     transform: translate3d(0, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(24px, -16px, 0) scale(1.04);
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes floatSheetSlow {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(var(--sheet-rot, -3deg));
-  }
-  50% {
-    transform: translate3d(0, -10px, 0) rotate(calc(var(--sheet-rot, -3deg) + 1.2deg));
-  }
-}
-
-@keyframes previewFloat {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
+    transform: translate3d(20px, -14px, 0) scale(1.04);
   }
 }
 
@@ -43,13 +21,328 @@
   }
 }
 
-@keyframes softPulse {
+@keyframes underlineDraw {
+  from {
+    stroke-dashoffset: 260;
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* ===== 10-Second Continuous 5-Phase Book -> PDF + AI -> Knowledge Sequence ===== */
+
+/* Gentle 3D floating breath of the entire open book centerpiece */
+@keyframes bookFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+/* Phase 1: Delicate symmetrical opening & settling of the two curved pages (keeps proportions exact) */
+@keyframes pageOpenLeft {
+  0% {
+    transform: scaleX(0.92) skewY(2.2deg) translate3d(4px, 2px, 0);
+  }
+  18%,
+  84% {
+    transform: scaleX(1) skewY(0deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scaleX(0.92) skewY(2.2deg) translate3d(4px, 2px, 0);
+  }
+}
+
+@keyframes pageOpenRight {
+  0% {
+    transform: scaleX(0.92) skewY(-2.2deg) translate3d(-4px, 2px, 0);
+  }
+  18%,
+  84% {
+    transform: scaleX(1) skewY(0deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scaleX(0.92) skewY(-2.2deg) translate3d(-4px, 2px, 0);
+  }
+}
+
+/* Phase 1: Warm-white & purple light blooms upward from the central spine */
+@keyframes spineGlowBloom {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  58% {
+    opacity: 0.92;
+    transform: scale(1.02);
+  }
+  90%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+}
+
+/* Subtle 3D levitation for the three blueprint floating cards (PDF, Message Card, AI Chip) */
+@keyframes refLevitateLeft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(3px, -8px, 0) rotate(1.4deg);
+  }
+}
+
+@keyframes refLevitateRight {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(-3px, -9px, 0) rotate(-1.4deg);
+  }
+}
+
+@keyframes refChipPulse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  45% {
+    transform: translate3d(-4px, -7px, 0) scale(1.03);
+  }
+}
+
+/* Phase 2 + 4: Miniature PDF elements emerge from left page & follow curved path into center (300, 128) */
+@keyframes pdfConvergeA {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translate3d(42px, 52px, 0) scale(0.45) rotate(-8deg);
+  }
+  24% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 0) scale(1) rotate(-5deg);
+  }
+  42% {
+    opacity: 0.96;
+    transform: translate3d(52px, -76px, 0) scale(0.84) rotate(2deg);
+  }
+  55% {
+    opacity: 0;
+    transform: translate3d(100px, -124px, 0) scale(0.22) rotate(10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(100px, -124px, 0) scale(0.22);
+  }
+}
+
+@keyframes pdfConvergeB {
+  0%,
+  16% {
+    opacity: 0;
+    transform: translate3d(26px, 44px, 0) scale(0.45) rotate(-5deg);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translate3d(-8px, -18px, 0) scale(0.95) rotate(-3deg);
+  }
+  46% {
+    opacity: 0.9;
+    transform: translate3d(38px, -78px, 0) scale(0.76) rotate(4deg);
+  }
+  58% {
+    opacity: 0;
+    transform: translate3d(72px, -126px, 0) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Phase 3 + 4: AI chips & neural nodes emerge from right page & converge into center (300, 128) */
+@keyframes aiConvergeA {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translate3d(-42px, 52px, 0) scale(0.45) rotate(8deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(0, -14px, 0) scale(1) rotate(4deg);
+  }
+  45% {
+    opacity: 0.96;
+    transform: translate3d(-52px, -76px, 0) scale(0.84) rotate(-2deg);
+  }
+  57% {
+    opacity: 0;
+    transform: translate3d(-100px, -124px, 0) scale(0.22) rotate(-10deg);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes aiConvergeB {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translate3d(-26px, 44px, 0) scale(0.45);
+  }
+  33% {
+    opacity: 0.95;
+    transform: translate3d(8px, -18px, 0) scale(0.95);
+  }
+  49% {
+    opacity: 0.9;
+    transform: translate3d(-38px, -78px, 0) scale(0.76);
+  }
+  60% {
+    opacity: 0;
+    transform: translate3d(-66px, -126px, 0) scale(0.2);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Curved convergence guide paths & orbital shimmer */
+@keyframes guidePathFlow {
+  0%,
+  14% {
+    stroke-dashoffset: 210;
+    opacity: 0;
+  }
+  36% {
+    stroke-dashoffset: 55;
+    opacity: 0.6;
+  }
+  56% {
+    stroke-dashoffset: 0;
+    opacity: 0.72;
+  }
+  72%,
+  100% {
+    stroke-dashoffset: -140;
+    opacity: 0;
+  }
+}
+
+@keyframes orbitalGlint {
+  0% {
+    stroke-dashoffset: 920;
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.75;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.35;
+  }
+}
+
+/* Phase 4 + 5: Unified Knowledge emblem merges, glows, ascends upward, and gently fades */
+@keyframes knowledgeOrbRise {
+  0%,
+  46% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.32);
+  }
+  56% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.08);
+  }
+  64% {
+    opacity: 1;
+    transform: translate3d(0, -12px, 0) scale(1);
+  }
+  85% {
+    opacity: 0.95;
+    transform: translate3d(0, -72px, 0) scale(1.03);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -106px, 0) scale(0.84);
+  }
+}
+
+@keyframes mergeFlashRing {
+  0%,
+  47% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  56% {
+    opacity: 0.85;
+    transform: scale(1.16);
+  }
+  68% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes trailRise {
+  0%,
+  52% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scaleY(0.35);
+  }
+  68% {
+    opacity: 0.82;
+    transform: translate3d(0, -24px, 0) scaleY(1);
+  }
+  93%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -78px, 0) scaleY(0.7);
+  }
+}
+
+@keyframes particleAscend {
+  0%,
+  48% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.4);
+  }
+  64% {
+    opacity: 0.92;
+    transform: translate3d(var(--px, 0px), -26px, 0) scale(1);
+  }
+  93%,
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--px, 0px), -96px, 0) scale(0.28);
+  }
+}
+
+@keyframes starTwinkle {
   0%,
   100% {
     opacity: 0.45;
+    transform: scale(0.82);
   }
   50% {
     opacity: 1;
+    transform: scale(1.12);
   }
 }
 
@@ -73,19 +366,138 @@
   animation: heroEnter 560ms var(--ease-out) 300ms both;
 }
 
-.hero-preview-enter {
-  animation: heroEnter 680ms var(--ease-out) 160ms both;
+.hero-knowledge-underline path {
+  stroke-dasharray: 260;
+  animation: underlineDraw 900ms var(--ease-out) 380ms both;
 }
 
-.hero-preview-float {
-  animation: previewFloat 8s ease-in-out 900ms infinite;
+.hero-book-enter {
+  animation: heroEnter 700ms var(--ease-out) 140ms both;
 }
 
-.live-dot {
-  animation: softPulse 2.4s ease-in-out infinite;
+.book-float-group {
+  animation: bookFloat 7.5s ease-in-out infinite;
 }
 
-/* Scroll-triggered reveals: content stays visible if JS disabled; subtle slide-up when observed */
+.book-page-left {
+  transform-origin: 300px 340px;
+  animation: pageOpenLeft 10s ease-in-out infinite;
+}
+
+.book-page-right {
+  transform-origin: 300px 340px;
+  animation: pageOpenRight 10s ease-in-out infinite;
+}
+
+.book-spine-glow {
+  transform-origin: 300px 330px;
+  animation: spineGlowBloom 10s ease-in-out infinite;
+}
+
+.float-ref-pdf {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: refLevitateLeft 7s ease-in-out infinite;
+}
+
+.float-ref-message {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: refLevitateRight 7.8s ease-in-out -2.2s infinite;
+}
+
+.float-ref-chip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: refChipPulse 6.6s ease-in-out -1.4s infinite;
+}
+
+.orbital-shimmer {
+  stroke-dasharray: 140 780;
+  animation: orbitalGlint 10s linear infinite;
+}
+
+.pdf-emerge-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pdfConvergeA 10s cubic-bezier(0.32, 0.08, 0.24, 1) infinite;
+}
+
+.pdf-emerge-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pdfConvergeB 10s cubic-bezier(0.32, 0.08, 0.24, 1) infinite;
+}
+
+.ai-emerge-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aiConvergeA 10s cubic-bezier(0.32, 0.08, 0.24, 1) infinite;
+}
+
+.ai-emerge-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aiConvergeB 10s cubic-bezier(0.32, 0.08, 0.24, 1) infinite;
+}
+
+.merge-guide-path {
+  stroke-dasharray: 210;
+  animation: guidePathFlow 10s ease-in-out infinite;
+}
+
+.merge-guide-path--outer {
+  stroke-dasharray: 210;
+  animation: guidePathFlow 10s ease-in-out 0.35s infinite;
+}
+
+.knowledge-unified-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: knowledgeOrbRise 10s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.merge-flash-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mergeFlashRing 10s ease-out infinite;
+}
+
+.knowledge-trail {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: trailRise 10s ease-in-out infinite;
+}
+
+.knowledge-particle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: particleAscend 10s ease-out infinite;
+}
+
+.star-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starTwinkle 4.2s ease-in-out infinite;
+}
+
+.star-twinkle--2 {
+  animation-delay: -1.3s;
+}
+
+.star-twinkle--3 {
+  animation-delay: -2.4s;
+}
+
+.star-twinkle--4 {
+  animation-delay: -3.1s;
+}
+
+.ambient-dot {
+  animation: starTwinkle 5s ease-in-out -1.8s infinite;
+}
+
+/* Scroll-triggered reveals */
 [data-reveal] {
   opacity: 0;
   transform: translate3d(0, 14px, 0);
@@ -106,16 +518,43 @@
   }
 
   .hero-ambient-orb,
-  .floating-doc,
-  .hero-preview-float,
-  .live-dot,
   .hero-stagger-1,
   .hero-stagger-2,
   .hero-stagger-3,
   .hero-stagger-4,
   .hero-stagger-5,
-  .hero-preview-enter {
+  .hero-book-enter,
+  .hero-knowledge-underline path,
+  .book-float-group,
+  .book-page-left,
+  .book-page-right,
+  .book-spine-glow,
+  .float-ref-pdf,
+  .float-ref-message,
+  .float-ref-chip,
+  .orbital-shimmer,
+  .pdf-emerge-1,
+  .pdf-emerge-2,
+  .ai-emerge-1,
+  .ai-emerge-2,
+  .merge-guide-path,
+  .knowledge-unified-group,
+  .merge-flash-ring,
+  .knowledge-trail,
+  .knowledge-particle,
+  .star-twinkle,
+  .ambient-dot {
     animation: none !important;
+  }
+
+  .knowledge-unified-group {
+    opacity: 1 !important;
+    transform: translate3d(0, -12px, 0) !important;
+  }
+
+  .pdf-emerge-1,
+  .ai-emerge-1 {
+    opacity: 0.85 !important;
   }
 
   [data-reveal] {

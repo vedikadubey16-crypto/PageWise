@@ -2,8 +2,6 @@
 
 from typing import Any, Optional
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-
 from backend.models.schemas import ChatMessage, ChatResponse, DocumentMetadata, SourceReference
 from backend.services.llm_client import get_chat_llm, invoke_llm
 from backend.services.retriever import BaseRetriever, get_retriever
@@ -89,6 +87,8 @@ class RAGPipeline:
         if not recent:
             return question
 
+        from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
         messages = [SystemMessage(content=_REWRITE_SYSTEM_PROMPT)]
         for msg in recent:
             if msg.role == "user":
@@ -135,6 +135,8 @@ class RAGPipeline:
                 sources=[],
                 sufficient_context=False,
             )
+
+        from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
         context_block = _build_context_block(chunks)
         messages = [SystemMessage(content=_QA_SYSTEM_PROMPT)]
