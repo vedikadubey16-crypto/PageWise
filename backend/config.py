@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     backend_port: int = Field(default=8000, validation_alias="BACKEND_PORT")
     app_url: str = Field(default="/login", validation_alias="APP_URL")
     data_dir: str = Field(default="data", validation_alias="DATA_DIR")
+    # Supabase configuration
+    supabase_url: str = Field(default="", validation_alias="SUPABASE_URL")
+    supabase_key: str = Field(default="", validation_alias="SUPABASE_KEY")
+    supabase_service_role_key: str = Field(
+        default="", validation_alias="SUPABASE_SERVICE_ROLE_KEY"
+    )
 
     # Authentication & OTP configuration
     auth_secret_key: str = Field(default="", validation_alias="AUTH_SECRET_KEY")
@@ -97,6 +103,12 @@ class Settings(BaseSettings):
             self.smtp_host.strip()
             and self.smtp_user.strip()
             and self.smtp_password.strip()
+        )
+    @property
+    def is_supabase_configured(self) -> bool:
+        return bool(
+            self.supabase_url.strip()
+            and self.supabase_key.strip()
         )
 
 

@@ -15,15 +15,34 @@ SESSION_COOKIE_NAME = "pagewise_session"
 
 def require_session_id(
     x_session_id: str = Header(..., alias="X-Session-ID"),
+    pagewise_session: Optional[str] = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    authorization: Optional[str] = Header(default=None),
 ) -> str:
-    """Extract and validate X-Session-ID header."""
+    """Extract and validate X-Session-ID; block spoofing of authenticated user_* partitions."""
     try:
-        return validate_session_id(x_session_id)
+        sid = validate_session_id(x_session_id)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    if sid.startswith("user_"):
+        target_uid = sid[len("user_") :]
+        if target_uid and get_auth_store().get_user_by_id(target_uid) is not None:
+            token = _extract_token(pagewise_session, authorization)
+            auth_user = get_auth_store().verify_session_token(token) if token else None
+            if auth_user is None:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Authentication required to access a user document session.",
+                )
+            if auth_user.user_id != target_uid:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Forbidden: cannot access another user's document session.",
+                )
+    return sid
 
 
 def get_owned_document(

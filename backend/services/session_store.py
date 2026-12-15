@@ -1,25 +1,35 @@
-"""Session-scoped persistence for document metadata, PDFs, and chat history."""
+"""Session-scoped persistence for document metadata, PDFs, summaries, and chat history."""
 
 import json
-import threading
 from pathlib import Path
-from typing import Optional
+import threading
+from typing import Any, Optional
 
 from backend.config import get_settings
+from backend.database.repositories import SupabaseDocumentRepository
+from backend.database.supabase_client import resolve_supabase_repository
 from backend.models.schemas import ChatMessage, DocumentMetadata
 from backend.utils.text_utils import validate_session_id
 
 
 class SessionStore:
-    """Thread-safe JSON & filesystem store strictly partitioned by session_id."""
+    """Thread-safe persistence partitioned by session_id (Supabase + local fallback)."""
 
-    def __init__(self, data_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        data_dir: Optional[Path] = None,
+        supabase_repo: Optional[Any] = None,
+    ) -> None:
         self._data_dir = data_dir or get_settings().resolved_data_dir
         self._sessions_dir = self._data_dir / "sessions"
         self._uploads_dir = self._data_dir / "uploads"
         self._sessions_dir.mkdir(parents=True, exist_ok=True)
         self._uploads_dir.mkdir(parents=True, exist_ok=True)
+        self._supabase_repo = supabase_repo
         self._lock = threading.RLock()
+
+    def _repo(self) -> Optional[Any]:
+        return resolve_supabase_repository(self._supabase_repo, SupabaseDocumentRepository)
 
     def _session_file(self, session_id: str) -> Path:
         sid = validate_session_id(session_id)
@@ -30,13 +40,14 @@ class SessionStore:
     def _read_state(self, session_id: str) -> dict:
         store_path = self._session_file(session_id)
         if not store_path.exists():
-            return {"documents": {}, "chat_histories": {}}
+            return {"documents": {}, "chat_histories": {}, "summaries": {}}
         try:
             data = json.loads(store_path.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError):
-            return {"documents": {}, "chat_histories": {}}
+            return {"documents": {}, "chat_histories": {}, "summaries": {}}
         data.setdefault("documents", {})
         data.setdefault("chat_histories", {})
+        data.setdefault("summaries", {})
         return data
 
     def _write_state(self, session_id: str, state: dict) -> None:
@@ -64,6 +75,9 @@ class SessionStore:
                 target.unlink()
 
     def upsert_document(self, metadata: DocumentMetadata) -> DocumentMetadata:
+        repo = self._repo()
+        if repo is not None:
+            return repo.upsert_document(metadata)
         with self._lock:
             state = self._read_state(metadata.session_id)
             state["documents"][metadata.document_id] = metadata.model_dump(mode="json")
@@ -71,6 +85,9 @@ class SessionStore:
             return metadata
 
     def get_document(self, session_id: str, document_id: str) -> Optional[DocumentMetadata]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.get_document(session_id, document_id)
         with self._lock:
             state = self._read_state(session_id)
             raw = state["documents"].get(document_id)
@@ -79,6 +96,9 @@ class SessionStore:
             return DocumentMetadata.model_validate(raw)
 
     def list_documents(self, session_id: str) -> list[DocumentMetadata]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.list_documents(session_id)
         with self._lock:
             state = self._read_state(session_id)
             docs = [DocumentMetadata.model_validate(item) for item in state["documents"].values()]
@@ -86,16 +106,25 @@ class SessionStore:
             return docs
 
     def delete_document(self, session_id: str, document_id: str) -> bool:
+        repo = self._repo()
+        if repo is not None:
+            deleted = repo.delete_document(session_id, document_id)
+            self.delete_pdf_file(session_id, document_id)
+            return deleted
         with self._lock:
             state = self._read_state(session_id)
             existed = document_id in state["documents"]
             state["documents"].pop(document_id, None)
             state["chat_histories"].pop(document_id, None)
+            state["summaries"].pop(document_id, None)
             self._write_state(session_id, state)
             self.delete_pdf_file(session_id, document_id)
             return existed
 
     def get_chat_history(self, session_id: str, document_id: str) -> list[ChatMessage]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.get_chat_history(session_id, document_id)
         with self._lock:
             state = self._read_state(session_id)
             raw_msgs = state["chat_histories"].get(document_id, [])
@@ -104,6 +133,9 @@ class SessionStore:
     def append_chat_messages(
         self, session_id: str, document_id: str, messages: list[ChatMessage]
     ) -> list[ChatMessage]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.append_chat_messages(session_id, document_id, messages)
         with self._lock:
             state = self._read_state(session_id)
             existing = state["chat_histories"].get(document_id, [])
@@ -113,10 +145,93 @@ class SessionStore:
             return [ChatMessage.model_validate(m) for m in existing]
 
     def clear_chat_history(self, session_id: str, document_id: str) -> None:
+        repo = self._repo()
+        if repo is not None:
+            repo.clear_chat_history(session_id, document_id)
+            return
         with self._lock:
             state = self._read_state(session_id)
             state["chat_histories"].pop(document_id, None)
             self._write_state(session_id, state)
+
+    def save_summary(
+        self,
+        session_id: str,
+        document_id: str,
+        summary_type: str,
+        content: str,
+        payload: dict,
+        chunks_processed: int,
+        batches_processed: int,
+    ) -> dict:
+        repo = self._repo()
+        if repo is not None:
+            return repo.save_summary(
+                session_id=session_id,
+                document_id=document_id,
+                summary_type=summary_type,
+                content=content,
+                payload=payload,
+                chunks_processed=chunks_processed,
+                batches_processed=batches_processed,
+            )
+        with self._lock:
+            state = self._read_state(session_id)
+            doc_summaries = state["summaries"].setdefault(document_id, {})
+            entry = {
+                "document_id": document_id,
+                "session_id": session_id,
+                "summary_type": summary_type,
+                "content": content,
+                "payload": payload,
+                "chunks_processed": chunks_processed,
+                "batches_processed": batches_processed,
+            }
+            doc_summaries[summary_type] = entry
+            self._write_state(session_id, state)
+            return entry
+
+    def list_summaries(self, session_id: str, document_id: str) -> list[dict]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.list_summaries(session_id, document_id)
+        with self._lock:
+            state = self._read_state(session_id)
+            return list(state["summaries"].get(document_id, {}).values())
+
+    def save_summary_response(self, session_id: str, res: Any) -> dict:
+        """Persist a SummaryResponse without altering summarization pipeline behavior."""
+        return self.save_summary(
+            session_id=session_id,
+            document_id=res.document_id,
+            summary_type=res.summary_type.value,
+            content=res.content,
+            payload={
+                "sections": [s.model_dump(mode="json") for s in res.sections],
+                "pages_covered": list(res.pages_covered),
+            },
+            chunks_processed=res.chunks_processed,
+            batches_processed=res.batches_processed,
+        )
+
+    def save_concepts_response(self, session_id: str, res: Any) -> dict:
+        """Persist a ConceptsResponse under summary_type='concepts'."""
+        return self.save_summary(
+            session_id=session_id,
+            document_id=res.document_id,
+            summary_type="concepts",
+            content="\n".join(res.main_takeaways),
+            payload={
+                "important_topics": list(res.important_topics),
+                "key_concepts": [c.model_dump(mode="json") for c in res.key_concepts],
+                "important_terminology": [
+                    t.model_dump(mode="json") for t in res.important_terminology
+                ],
+                "main_takeaways": list(res.main_takeaways),
+            },
+            chunks_processed=res.chunks_processed,
+            batches_processed=res.batches_processed,
+        )
 
 
 _session_store_lock = threading.Lock()

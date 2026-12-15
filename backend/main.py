@@ -1,15 +1,26 @@
 """FastAPI entrypoint for the PageWise backend."""
 
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from dotenv import load_dotenv
+import logging
 from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from backend.config import PROJECT_ROOT, get_settings
+from backend.database.supabase_client import (
+    SupabaseConfigurationError,
+    SupabaseConnectionError,
+    check_supabase_connection,
+    has_any_supabase_config,
+    is_supabase_ready,
+    reset_supabase_client,
+)
 from backend.routes.auth import router as auth_router
 from backend.routes.chat import router as chat_router
 from backend.routes.dashboard import router as dashboard_router
@@ -19,14 +30,29 @@ from backend.routes.quiz import router as quiz_router
 from backend.routes.summary import router as summary_router
 from backend.routes.upload import router as upload_router
 
+logger = logging.getLogger("pagewise.app")
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Ensure required storage directories exist on startup."""
+    """Ensure storage directories exist and probe optional Supabase readiness."""
     settings = get_settings()
     settings.resolved_data_dir.mkdir(parents=True, exist_ok=True)
     settings.resolved_chroma_dir.mkdir(parents=True, exist_ok=True)
+    if has_any_supabase_config():
+        ready = is_supabase_ready(force_refresh=True)
+        sb_status = check_supabase_connection()
+        logger.info(
+            "Supabase configured=%s schema_ready=%s service_role_configured=%s rls_blocked=%s",
+            True,
+            sb_status.schema_ready,
+            sb_status.service_role_configured,
+            sb_status.rls_blocked,
+        )
+        if not ready and sb_status.error:
+            logger.error("Supabase configured but not operational (503 on DB routes): %s", sb_status.error)
     yield
+    reset_supabase_client()
 
 
 def create_app() -> FastAPI:
@@ -38,6 +64,14 @@ def create_app() -> FastAPI:
         description="AI-Powered PDF Learning and Document Assistant (RAG Backend)",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(SupabaseConfigurationError)
+    @app.exception_handler(SupabaseConnectionError)
+    async def _handle_supabase_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": str(exc)},
+        )
 
     app.add_middleware(
         CORSMiddleware,

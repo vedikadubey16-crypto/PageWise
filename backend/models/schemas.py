@@ -180,3 +180,5 @@ class HealthResponse(BaseModel):
     chunk_overlap: int
     retrieval_top_k: int
     summary_batch_size: int
+    supabase_configured: bool = False
+    supabase_schema_ready: bool = False

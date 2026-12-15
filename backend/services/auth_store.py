@@ -9,12 +9,14 @@ from pathlib import Path
 import re
 import secrets
 import threading
-from typing import Optional
+from typing import Any, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 from backend.config import get_settings
+from backend.database.repositories import SupabaseAuthRepository
+from backend.database.supabase_client import resolve_supabase_repository
 from backend.models.auth_schemas import ActivityEntry, UserPublic
 
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
@@ -121,9 +123,13 @@ def _b64url_decode(data: str) -> bytes:
 
 
 class AuthStore:
-    """Thread-safe file store for users, hashed OTPs, signed tokens, and activity."""
+    """Thread-safe store for users, hashed OTPs, tokens, and activity (Supabase + local fallback)."""
 
-    def __init__(self, data_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        data_dir: Optional[Path] = None,
+        supabase_repo: Optional[Any] = None,
+    ) -> None:
         self._data_dir = data_dir or get_settings().resolved_data_dir
         self._auth_dir = self._data_dir / "auth"
         self._activity_dir = self._auth_dir / "activity"
@@ -132,7 +138,11 @@ class AuthStore:
         self._users_path = self._auth_dir / "users.json"
         self._otps_path = self._auth_dir / "otps.json"
         self._secret_path = self._auth_dir / ".secret"
+        self._supabase_repo = supabase_repo
         self._lock = threading.RLock()
+
+    def _repo(self) -> Optional[Any]:
+        return resolve_supabase_repository(self._supabase_repo, SupabaseAuthRepository)
 
     def _get_signing_key(self) -> bytes:
         configured = (get_settings().auth_secret_key or "").strip()
@@ -160,6 +170,51 @@ class AuthStore:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
         tmp.replace(path)
+
+    def _load_user_by_email(self, email: str) -> Optional[_UserRecord]:
+        repo = self._repo()
+        if repo is not None:
+            raw = repo.get_user_by_email(email)
+            return _UserRecord.model_validate(raw) if raw else None
+        users = self._read_json(self._users_path)
+        raw = users.get(email)
+        return _UserRecord.model_validate(raw) if raw else None
+
+    def _save_user(self, record: _UserRecord) -> None:
+        repo = self._repo()
+        if repo is not None:
+            repo.upsert_user(record.model_dump(mode="json"))
+            return
+        users = self._read_json(self._users_path)
+        users[record.email] = record.model_dump(mode="json")
+        self._write_json(self._users_path, users)
+
+    def _load_otp(self, email: str, purpose: str) -> Optional[_OTPRecord]:
+        repo = self._repo()
+        if repo is not None:
+            raw = repo.get_otp(email, purpose)
+            return _OTPRecord.model_validate(raw) if raw else None
+        otps = self._read_json(self._otps_path)
+        raw = otps.get(f"{email}:{purpose}")
+        return _OTPRecord.model_validate(raw) if raw else None
+
+    def _save_otp(self, record: _OTPRecord) -> None:
+        repo = self._repo()
+        if repo is not None:
+            repo.upsert_otp(record.model_dump(mode="json"))
+            return
+        otps = self._read_json(self._otps_path)
+        otps[f"{record.email}:{record.purpose}"] = record.model_dump(mode="json")
+        self._write_json(self._otps_path, otps)
+
+    def _delete_otp(self, email: str, purpose: str) -> None:
+        repo = self._repo()
+        if repo is not None:
+            repo.delete_otp(email, purpose)
+            return
+        otps = self._read_json(self._otps_path)
+        otps.pop(f"{email}:{purpose}", None)
+        self._write_json(self._otps_path, otps)
 
     def _hash_otp(self, email: str, purpose: str, otp: str) -> str:
         key = self._get_signing_key()
@@ -202,6 +257,10 @@ class AuthStore:
         return user
 
     def get_user_by_id(self, user_id: str) -> Optional[UserPublic]:
+        repo = self._repo()
+        if repo is not None:
+            raw = repo.get_user_by_id(user_id)
+            return _UserRecord.model_validate(raw).to_public() if raw else None
         with self._lock:
             users = self._read_json(self._users_path)
             for raw in users.values():
@@ -221,17 +280,14 @@ class AuthStore:
         pw_hash = hash_password(password)
 
         with self._lock:
-            users = self._read_json(self._users_path)
-            existing_raw = users.get(clean_email)
-            if existing_raw and existing_raw.get("is_verified"):
+            existing = self._load_user_by_email(clean_email)
+            if existing and existing.is_verified:
                 raise AuthError(
                     "An account with this email already exists. Please sign in.",
                     status_code=409,
                 )
 
-            user_id = (
-                existing_raw.get("user_id") if existing_raw else uuid4().hex[:16]
-            )
+            user_id = existing.user_id if existing else uuid4().hex[:16]
             record = _UserRecord(
                 user_id=user_id,
                 full_name=clean_name,
@@ -239,8 +295,7 @@ class AuthStore:
                 password_hash=pw_hash,
                 is_verified=False,
             )
-            users[clean_email] = record.model_dump(mode="json")
-            self._write_json(self._users_path, users)
+            self._save_user(record)
             otp_code = self._issue_otp_locked(clean_email, purpose="register", enforce_cooldown=False)
             return record.to_public(), otp_code
 
@@ -249,13 +304,10 @@ class AuthStore:
     ) -> str:
         settings = get_settings()
         now = datetime.now(timezone.utc)
-        otps = self._read_json(self._otps_path)
-        key = f"{email}:{purpose}"
-        existing_raw = otps.get(key)
+        existing = self._load_otp(email, purpose)
 
         resend_history: list[datetime] = []
-        if existing_raw:
-            existing = _OTPRecord.model_validate(existing_raw)
+        if existing:
             if enforce_cooldown:
                 elapsed = (now - existing.last_sent_at).total_seconds()
                 if elapsed < settings.otp_resend_cooldown_seconds:
@@ -285,18 +337,16 @@ class AuthStore:
             resend_timestamps=resend_history,
             last_sent_at=now,
         )
-        otps[key] = otp_record.model_dump(mode="json")
-        self._write_json(self._otps_path, otps)
+        self._save_otp(otp_record)
         return otp_code
 
     def issue_resend_otp(self, email: str, purpose: str = "register") -> str:
         clean_email = normalize_and_validate_email(email)
         with self._lock:
-            users = self._read_json(self._users_path)
-            raw_user = users.get(clean_email)
-            if not raw_user:
+            user = self._load_user_by_email(clean_email)
+            if not user:
                 raise AuthError("No account found for that email address.", status_code=404)
-            if purpose == "register" and raw_user.get("is_verified"):
+            if purpose == "register" and user.is_verified:
                 raise AuthError("This email is already verified. Please sign in.", status_code=400)
             return self._issue_otp_locked(clean_email, purpose=purpose, enforce_cooldown=True)
 
@@ -304,27 +354,22 @@ class AuthStore:
         clean_email = normalize_and_validate_email(email)
         now = datetime.now(timezone.utc)
         with self._lock:
-            otps = self._read_json(self._otps_path)
-            key = f"{clean_email}:register"
-            raw_otp = otps.get(key)
-            if not raw_otp:
+            otp_record = self._load_otp(clean_email, "register")
+            if not otp_record:
                 raise AuthError(
                     "No active verification code found. Please request a new OTP.",
                     status_code=400,
                 )
 
-            otp_record = _OTPRecord.model_validate(raw_otp)
             if now > otp_record.expires_at:
-                otps.pop(key, None)
-                self._write_json(self._otps_path, otps)
+                self._delete_otp(clean_email, "register")
                 raise AuthError(
                     "This verification code has expired. Please click Resend OTP.",
                     status_code=400,
                 )
 
             if otp_record.attempts >= _MAX_OTP_ATTEMPTS:
-                otps.pop(key, None)
-                self._write_json(self._otps_path, otps)
+                self._delete_otp(clean_email, "register")
                 raise AuthError(
                     "Too many invalid attempts. Please request a new verification code.",
                     status_code=429,
@@ -335,28 +380,22 @@ class AuthStore:
                 otp_record.attempts += 1
                 remaining = _MAX_OTP_ATTEMPTS - otp_record.attempts
                 if remaining <= 0:
-                    otps.pop(key, None)
+                    self._delete_otp(clean_email, "register")
                 else:
-                    otps[key] = otp_record.model_dump(mode="json")
-                self._write_json(self._otps_path, otps)
+                    self._save_otp(otp_record)
                 raise AuthError(
                     f"Invalid verification code. {max(0, remaining)} attempt(s) remaining.",
                     status_code=400,
                 )
 
-            users = self._read_json(self._users_path)
-            raw_user = users.get(clean_email)
-            if not raw_user:
+            user_record = self._load_user_by_email(clean_email)
+            if not user_record:
                 raise AuthError("Account not found.", status_code=404)
 
-            user_record = _UserRecord.model_validate(raw_user)
             user_record.is_verified = True
             user_record.last_login_at = now
-            users[clean_email] = user_record.model_dump(mode="json")
-            self._write_json(self._users_path, users)
-
-            otps.pop(key, None)
-            self._write_json(self._otps_path, otps)
+            self._save_user(user_record)
+            self._delete_otp(clean_email, "register")
             return user_record.to_public()
 
     def authenticate_user(self, email: str, password: str) -> tuple[Optional[UserPublic], Optional[str]]:
@@ -364,12 +403,8 @@ class AuthStore:
         clean_email = normalize_and_validate_email(email)
         now = datetime.now(timezone.utc)
         with self._lock:
-            users = self._read_json(self._users_path)
-            raw_user = users.get(clean_email)
-            if not raw_user:
-                raise AuthError("Invalid email or password.", status_code=401)
-            user_record = _UserRecord.model_validate(raw_user)
-            if not verify_password(password, user_record.password_hash):
+            user_record = self._load_user_by_email(clean_email)
+            if not user_record or not verify_password(password, user_record.password_hash):
                 raise AuthError("Invalid email or password.", status_code=401)
 
             if not user_record.is_verified:
@@ -377,15 +412,13 @@ class AuthStore:
                 return None, otp_code
 
             user_record.last_login_at = now
-            users[clean_email] = user_record.model_dump(mode="json")
-            self._write_json(self._users_path, users)
+            self._save_user(user_record)
             return user_record.to_public(), None
 
     def request_password_reset(self, email: str) -> Optional[str]:
         clean_email = normalize_and_validate_email(email)
         with self._lock:
-            users = self._read_json(self._users_path)
-            if clean_email not in users:
+            if not self._load_user_by_email(clean_email):
                 return None
             return self._issue_otp_locked(clean_email, purpose="reset", enforce_cooldown=False)
 
@@ -399,37 +432,28 @@ class AuthStore:
         now = datetime.now(timezone.utc)
 
         with self._lock:
-            otps = self._read_json(self._otps_path)
-            key = f"{clean_email}:reset"
-            raw_otp = otps.get(key)
-            if not raw_otp:
+            otp_record = self._load_otp(clean_email, "reset")
+            if not otp_record:
                 raise AuthError("No active password reset code found.", status_code=400)
-            otp_record = _OTPRecord.model_validate(raw_otp)
             if now > otp_record.expires_at:
-                otps.pop(key, None)
-                self._write_json(self._otps_path, otps)
+                self._delete_otp(clean_email, "reset")
                 raise AuthError("Reset code has expired. Please request a new one.", status_code=400)
             expected_hash = self._hash_otp(clean_email, "reset", otp_code.strip())
             if not hmac.compare_digest(expected_hash, otp_record.otp_hash):
                 otp_record.attempts += 1
                 if otp_record.attempts >= _MAX_OTP_ATTEMPTS:
-                    otps.pop(key, None)
+                    self._delete_otp(clean_email, "reset")
                 else:
-                    otps[key] = otp_record.model_dump(mode="json")
-                self._write_json(self._otps_path, otps)
+                    self._save_otp(otp_record)
                 raise AuthError("Invalid reset code.", status_code=400)
 
-            users = self._read_json(self._users_path)
-            raw_user = users.get(clean_email)
-            if not raw_user:
+            user_record = self._load_user_by_email(clean_email)
+            if not user_record:
                 raise AuthError("Account not found.", status_code=404)
-            user_record = _UserRecord.model_validate(raw_user)
             user_record.password_hash = new_hash
             user_record.is_verified = True
-            users[clean_email] = user_record.model_dump(mode="json")
-            self._write_json(self._users_path, users)
-            otps.pop(key, None)
-            self._write_json(self._otps_path, otps)
+            self._save_user(user_record)
+            self._delete_otp(clean_email, "reset")
             return user_record.to_public()
 
     def record_activity(
@@ -447,6 +471,9 @@ class AuthStore:
             activity_type=activity_type,
             detail=detail,
         )
+        repo = self._repo()
+        if repo is not None:
+            return repo.insert_activity(user_id, entry)
         with self._lock:
             path = self._activity_dir / f"{user_id}.json"
             data = self._read_json(path)
@@ -457,6 +484,9 @@ class AuthStore:
         return entry
 
     def list_activities(self, user_id: str, limit: int = 20) -> list[ActivityEntry]:
+        repo = self._repo()
+        if repo is not None:
+            return repo.list_activities(user_id, limit=limit)
         with self._lock:
             path = self._activity_dir / f"{user_id}.json"
             data = self._read_json(path)

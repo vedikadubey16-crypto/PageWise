@@ -10,6 +10,7 @@ from backend.models.schemas import (
     SummaryResponse,
 )
 from backend.services.llm_client import LLMConfigurationError, LLMInvocationError
+from backend.services.session_store import get_session_store
 from backend.services.summarizer import get_summarizer_service
 
 router = APIRouter(prefix="/api", tags=["summarization"])
@@ -25,7 +26,7 @@ def generate_summary(
     summarizer = get_summarizer_service()
 
     try:
-        return summarizer.summarize(
+        res = summarizer.summarize(
             document=document,
             summary_type=payload.summary_type,
             batch_size=payload.batch_size,
@@ -46,6 +47,9 @@ def generate_summary(
             detail=str(exc),
         ) from exc
 
+    get_session_store().save_summary_response(session_id, res)
+    return res
+
 
 @router.post("/concepts", response_model=ConceptsResponse)
 def extract_concepts(
@@ -57,7 +61,7 @@ def extract_concepts(
     summarizer = get_summarizer_service()
 
     try:
-        return summarizer.extract_concepts(
+        res = summarizer.extract_concepts(
             document=document,
             batch_size=payload.batch_size,
         )
@@ -76,3 +80,6 @@ def extract_concepts(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    get_session_store().save_concepts_response(session_id, res)
+    return res

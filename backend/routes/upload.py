@@ -16,6 +16,7 @@ from fastapi import (
 )
 
 from backend.config import get_settings
+from backend.database.supabase_client import SupabaseConfigurationError, SupabaseConnectionError
 from backend.dependencies import get_owned_document, require_session_id
 from backend.models.schemas import (
     DeleteDocumentResponse,
@@ -124,6 +125,8 @@ def process_document_pipeline(
         )
         return store.upsert_document(doc)
 
+    except (SupabaseConfigurationError, SupabaseConnectionError):
+        raise
     except PDFProcessingError as exc:
         doc = doc.model_copy(
             update={

@@ -7,6 +7,7 @@ import pymupdf
 import pytest
 
 from backend.config import get_settings
+from backend.database.supabase_client import reset_supabase_client
 
 
 @pytest.fixture()
@@ -20,9 +21,14 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("GROQ_API_KEY", "test_groq_key_placeholder")
     monkeypatch.setenv("SMTP_HOST", "")
     monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_KEY", "")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     get_settings.cache_clear()
+    reset_supabase_client()
     yield {"data_dir": data_dir, "chroma_dir": chroma_dir}
     get_settings.cache_clear()
+    reset_supabase_client()
 
 
 @pytest.fixture()

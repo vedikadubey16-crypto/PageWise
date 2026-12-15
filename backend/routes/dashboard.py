@@ -235,6 +235,7 @@ def dashboard_summary(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    get_session_store().save_summary_response(session_id, res)
     get_auth_store().record_activity(
         user_id=user.user_id,
         document_id=document.document_id,
@@ -264,6 +265,7 @@ def dashboard_concepts(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    get_session_store().save_concepts_response(session_id, res)
     get_auth_store().record_activity(
         user_id=user.user_id,
         document_id=document.document_id,
