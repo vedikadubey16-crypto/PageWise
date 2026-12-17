@@ -315,6 +315,8 @@ def test_full_quiz_lifecycle_mcq_tf_analytics_and_isolation(
 def test_quiz_error_handling_insufficient_pdf_rate_limit_and_missing_key(
     isolated_env, sample_pdf_bytes: bytes, monkeypatch
 ):
+    monkeypatch.setenv("LLM_RETRY_BASE_DELAY_SECONDS", "0.01")
+    get_settings.cache_clear()
     sent_otps = []
     monkeypatch.setattr(
         "backend.routes.auth.send_otp_email",
@@ -367,3 +369,43 @@ def test_quiz_error_handling_insufficient_pdf_rate_limit_and_missing_key(
             json={"document_id": full_doc_id, "mode": "quick"},
         )
         assert no_key_resp.status_code == 503
+
+        # 4. Concurrent duplicate quiz generation -> 409 Conflict
+        import threading
+
+        started = threading.Event()
+        release = threading.Event()
+
+        class _SlowQuizLLM:
+            def invoke(self, _msgs):
+                started.set()
+                release.wait(timeout=5)
+                raise LLMInvocationError("Error code: 429 daily quota requests per day (RPD)")
+
+        monkeypatch.setenv("GROQ_API_KEY", "test_groq_key_placeholder")
+        get_settings.cache_clear()
+        monkeypatch.setattr(
+            "backend.routes.quiz.get_quiz_generator",
+            lambda: QuizGeneratorService(llm=_SlowQuizLLM()),
+        )
+        first_res: dict[str, int] = {}
+
+        def _run_first():
+            r = client.post(
+                "/api/quiz/generate",
+                json={"document_id": full_doc_id, "mode": "quick"},
+            )
+            first_res["status"] = r.status_code
+
+        t = threading.Thread(target=_run_first)
+        t.start()
+        assert started.wait(timeout=3)
+
+        dup_resp = client.post(
+            "/api/quiz/generate",
+            json={"document_id": full_doc_id, "mode": "quick"},
+        )
+        assert dup_resp.status_code == 409
+        release.set()
+        t.join(timeout=5)
+        assert first_res["status"] == 429

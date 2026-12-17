@@ -136,13 +136,3 @@ class PageWiseAPIClient:
         if batch_size is not None:
             payload["batch_size"] = batch_size
         return self._request("POST", "/api/summary", json=payload, timeout=300)
-
-    def extract_concepts(
-        self,
-        document_id: str,
-        batch_size: Optional[int] = None,
-    ) -> dict[str, Any]:
-        payload: dict[str, Any] = {"document_id": document_id}
-        if batch_size is not None:
-            payload["batch_size"] = batch_size
-        return self._request("POST", "/api/concepts", json=payload, timeout=300)

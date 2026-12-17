@@ -463,9 +463,11 @@ class AuthStore:
         document_name: str,
         activity_type: str,
         detail: str = "",
+        activity_id: Optional[str] = None,
     ) -> ActivityEntry:
+        resolved_id = (activity_id or "").strip() or uuid4().hex[:12]
         entry = ActivityEntry(
-            activity_id=uuid4().hex[:12],
+            activity_id=resolved_id,
             document_id=document_id,
             document_name=document_name,
             activity_type=activity_type,

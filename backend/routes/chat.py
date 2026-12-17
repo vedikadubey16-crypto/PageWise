@@ -9,7 +9,11 @@ from backend.models.schemas import (
     ChatRequest,
     ChatResponse,
 )
-from backend.services.llm_client import LLMConfigurationError, LLMInvocationError
+from backend.services.llm_client import (
+    LLMConfigurationError,
+    LLMInvocationError,
+    raise_http_for_llm_error,
+)
 from backend.services.rag_pipeline import get_rag_pipeline
 from backend.services.session_store import get_session_store
 
@@ -35,16 +39,8 @@ def chat_with_pdf(
             top_k=payload.top_k,
             include_history=payload.include_history,
         )
-    except LLMConfigurationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from exc
-    except LLMInvocationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        ) from exc
+    except (LLMConfigurationError, LLMInvocationError) as exc:
+        raise_http_for_llm_error(exc)
 
     store.append_chat_messages(
         session_id,

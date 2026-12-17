@@ -6,7 +6,6 @@ import streamlit as st
 
 from frontend.api_client import PageWiseAPIClient
 from frontend.components.chat_view import render_chat_view
-from frontend.components.concepts_view import render_concepts_view
 from frontend.components.summary_view import render_summary_view
 from frontend.components.upload_widget import (
     render_document_header_bar,
@@ -24,8 +23,7 @@ def render_dashboard(
     st.markdown(
         '<div class="pw-header-title">Welcome to PageWise</div>'
         '<div class="pw-header-sub">'
-        "Upload any PDF document to generate RAG-grounded summaries, ask questions with page citations, "
-        "and extract key concepts."
+        "Upload any PDF document to generate RAG-grounded summaries and ask questions with page citations."
         "</div>",
         unsafe_allow_html=True,
     )
@@ -70,7 +68,7 @@ def render_dashboard(
                             st.rerun()
 
     st.markdown("#### Quick Access")
-    q1, q2, q3 = st.columns(3, gap="medium")
+    q1, q2 = st.columns(2, gap="medium")
     with q1:
         with st.container(border=True):
             st.markdown("**Document Summary**")
@@ -85,28 +83,17 @@ def render_dashboard(
             if st.button("Open Chat", key="qa_chat_btn", use_container_width=True):
                 st.session_state["pending_page"] = "Chat with PDF"
                 st.rerun()
-    with q3:
-        with st.container(border=True):
-            st.markdown("**Key Concepts**")
-            st.caption("Extract important topics, definitions, terminology, and takeaways.")
-            if st.button("Open Concepts", key="qa_concepts_btn", use_container_width=True):
-                st.session_state["pending_page"] = "Key Concepts"
-                st.rerun()
 
     if active_doc is not None:
         st.divider()
         st.markdown("#### Document Workspace")
         render_document_header_bar(active_doc)
         if active_doc.get("status") == "indexed":
-            tab_summary, tab_chat, tab_concepts = st.tabs(
-                ["Summary", "Chat", "Key Concepts"]
-            )
+            tab_summary, tab_chat = st.tabs(["Summary", "Chat"])
             with tab_summary:
                 render_summary_view(client, active_doc, key_prefix="ws_sum", embedded=True)
             with tab_chat:
                 render_chat_view(client, active_doc, key_prefix="ws_chat", embedded=True)
-            with tab_concepts:
-                render_concepts_view(client, active_doc, key_prefix="ws_con", embedded=True)
         elif active_doc.get("status") == "failed":
             st.error(
                 active_doc.get("error_detail")

@@ -27,6 +27,7 @@ from backend.services.quiz_evaluator import (
 from backend.services.quiz_generator import (
     InsufficientContentError,
     QuizGenerationError,
+    QuizInProgressError,
     QuizNoTextError,
     QuizRateLimitError,
     get_quiz_generator,
@@ -100,6 +101,11 @@ def _handle_generation_error(exc: Exception) -> None:
             status_code=422,
             detail=str(exc),
         ) from exc
+    if isinstance(exc, QuizInProgressError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     if isinstance(exc, QuizGenerationError):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -120,6 +126,7 @@ def get_quiz_topics(
         topics = generator.extract_document_topics(document)
     except (
         LLMConfigurationError,
+        QuizInProgressError,
         QuizRateLimitError,
         QuizNoTextError,
         InsufficientContentError,
@@ -177,6 +184,7 @@ def generate_quiz(
         )
     except (
         LLMConfigurationError,
+        QuizInProgressError,
         QuizRateLimitError,
         QuizNoTextError,
         InsufficientContentError,
@@ -191,6 +199,7 @@ def generate_quiz(
         document_name=document.filename,
         activity_type="Generated Quiz",
         detail=f"{quiz.mode.value} • {quiz.total_questions} Qs ({quiz.difficulty.value})",
+        activity_id=f"quizgen_{quiz.quiz_id}",
     )
     return _to_public_view(quiz)
 
@@ -225,6 +234,7 @@ def submit_quiz(
         document_name=updated_quiz.document_name,
         activity_type="Completed Quiz",
         detail=f"Score {results.score}/{results.total_questions} ({results.percentage:.0f}%)",
+        activity_id=f"quizres_{updated_quiz.quiz_id}",
     )
     return results
 

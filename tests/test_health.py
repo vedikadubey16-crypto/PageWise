@@ -15,6 +15,8 @@ def test_health_endpoint_does_not_leak_secrets(isolated_env):
     assert payload["status"] == "ok"
     assert payload["app_name"] == "PageWise API"
     assert payload["embedding_model"] == "all-MiniLM-L6-v2"
+    assert payload["llm_provider"] == "groq"
     assert payload["groq_configured"] is True
+    assert payload["groq_model"] == "openai/gpt-oss-120b"
     assert "groq_api_key" not in payload
     assert "test_groq_key_placeholder" not in str(payload)

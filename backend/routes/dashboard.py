@@ -1,5 +1,7 @@
 """Protected Dashboard API routes scoped strictly to the authenticated user."""
 
+from datetime import datetime, timezone
+from typing import Optional
 from uuid import uuid4
 
 from fastapi import (
@@ -15,10 +17,13 @@ from fastapi import (
 
 from backend.dependencies import get_owned_document, require_authenticated_user
 from backend.models.auth_schemas import (
+    ActivityDetailResponse,
+    ActivityEntry,
     DashboardOverviewResponse,
     DashboardStats,
     UserPublic,
 )
+from backend.models.quiz_schemas import QuizRecord, QuizStatus
 from backend.models.schemas import (
     ChatHistoryResponse,
     ChatMessage,
@@ -31,19 +36,263 @@ from backend.models.schemas import (
     SummaryRequest,
     SummaryResponse,
 )
+from backend.routes.quiz import _to_public_view
 from backend.routes.upload import _validate_pdf_upload, process_document_pipeline
 from backend.services.auth_store import get_auth_store
-from backend.services.llm_client import LLMConfigurationError, LLMInvocationError
+from backend.services.llm_client import (
+    LLMConfigurationError,
+    LLMInvocationError,
+    raise_http_for_llm_error,
+)
+from backend.services.quiz_evaluator import build_results_from_record
+from backend.services.quiz_store import get_quiz_store
 from backend.services.rag_pipeline import get_rag_pipeline
 from backend.services.session_store import get_session_store
-from backend.services.summarizer import get_summarizer_service
+from backend.services.summarizer import SummaryInProgressError, get_summarizer_service
 from backend.services.vector_store import get_vector_store
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
+_SUMMARY_TYPE_LABELS = {
+    "complete": "Complete Summary",
+    "section": "Chapter / Section Summary",
+    "short": "Short Summary",
+    "detailed": "Detailed Summary",
+    "important_points": "Important Points Summary",
+}
+
 
 def _user_session_id(user: UserPublic) -> str:
     return f"user_{user.user_id}"
+
+
+def _extract_summary_type(detail: str) -> Optional[str]:
+    lower = (detail or "").strip().lower()
+    for key in ("important_points", "complete", "section", "short", "detailed"):
+        if lower.startswith(key):
+            return key
+    return None
+
+
+def _as_utc(dt: Optional[datetime]) -> datetime:
+    if dt is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _resolve_quiz_for_activity(
+    entry: ActivityEntry,
+    quizzes: list[QuizRecord],
+    quizzes_by_id: dict[str, QuizRecord],
+) -> Optional[QuizRecord]:
+    if entry.activity_id.startswith("quizres_"):
+        return quizzes_by_id.get(entry.activity_id[len("quizres_") :])
+    if entry.activity_id.startswith("quizgen_"):
+        return quizzes_by_id.get(entry.activity_id[len("quizgen_") :])
+
+    doc_quizzes = [q for q in quizzes if q.document_id == entry.document_id]
+    if not doc_quizzes:
+        return None
+
+    target_ts = _as_utc(entry.timestamp)
+    if entry.activity_type == "Completed Quiz":
+        submitted = [q for q in doc_quizzes if q.status == QuizStatus.SUBMITTED]
+        if not submitted:
+            return None
+        detail_lower = (entry.detail or "").lower()
+        score_matches = [
+            q
+            for q in submitted
+            if q.score is not None and f"score {q.score}/{q.total_questions}" in detail_lower
+        ]
+        pool = score_matches or submitted
+        return min(
+            pool,
+            key=lambda q: abs((_as_utc(q.submitted_at or q.created_at) - target_ts).total_seconds()),
+        )
+
+    return min(
+        doc_quizzes,
+        key=lambda q: abs((_as_utc(q.created_at) - target_ts).total_seconds()),
+    )
+
+
+def _enrich_activities_for_user(
+    user_id: str,
+    session_id: str,
+    raw_activities: list[ActivityEntry],
+    docs: Optional[list[DocumentMetadata]] = None,
+) -> list[ActivityEntry]:
+    session_store = get_session_store()
+    doc_list = docs if docs is not None else session_store.list_documents(session_id)
+    docs_by_id = {d.document_id: d for d in doc_list}
+
+    quizzes = get_quiz_store().list_quizzes(user_id)
+    quizzes_by_id = {q.quiz_id: q for q in quizzes}
+
+    completed_quiz_ids_in_feed: set[str] = set()
+    resolved_quiz_map: dict[str, Optional[QuizRecord]] = {}
+    for entry in raw_activities:
+        if entry.activity_type in ("Completed Quiz", "Generated Quiz"):
+            q = _resolve_quiz_for_activity(entry, quizzes, quizzes_by_id)
+            resolved_quiz_map[entry.activity_id] = q
+            if q is not None and entry.activity_type == "Completed Quiz":
+                completed_quiz_ids_in_feed.add(q.quiz_id)
+
+    summary_rows_cache: dict[str, list[dict]] = {}
+
+    def _get_doc_summaries(doc_id: str) -> list[dict]:
+        if doc_id not in summary_rows_cache:
+            summary_rows_cache[doc_id] = [
+                row
+                for row in session_store.list_summaries(session_id, doc_id)
+                if row.get("summary_type") != "concepts" and str(row.get("content") or "").strip()
+            ]
+        return summary_rows_cache[doc_id]
+
+    enriched: list[ActivityEntry] = []
+    for entry in raw_activities:
+        if entry.activity_type == "Key Concepts":
+            continue
+
+        doc = docs_by_id.get(entry.document_id)
+
+        if entry.activity_type in ("Completed Quiz", "Generated Quiz"):
+            quiz = resolved_quiz_map.get(entry.activity_id)
+            if (
+                entry.activity_type == "Generated Quiz"
+                and quiz is not None
+                and quiz.quiz_id in completed_quiz_ids_in_feed
+            ):
+                # Avoid duplicate row when a Completed Quiz row already exists for the same quiz_id
+                continue
+
+            if quiz is not None:
+                is_done = quiz.status == QuizStatus.SUBMITTED and quiz.score is not None
+                score_text = (
+                    f"{quiz.score}/{quiz.total_questions} ({quiz.percentage:.0f}%)"
+                    if is_done and quiz.percentage is not None
+                    else "In Progress"
+                )
+                enriched.append(
+                    entry.model_copy(
+                        update={
+                            "title": quiz.title,
+                            "activity_type": "Quiz" if is_done else "Quiz (In Progress)",
+                            "resource_id": quiz.quiz_id,
+                            "score_display": score_text,
+                            "can_open": True,
+                            "unavailable_reason": None,
+                        }
+                    )
+                )
+            else:
+                enriched.append(
+                    entry.model_copy(
+                        update={
+                            "title": f"Quiz — {entry.document_name}",
+                            "activity_type": "Quiz",
+                            "resource_id": None,
+                            "score_display": entry.detail if "score" in (entry.detail or "").lower() else None,
+                            "can_open": False,
+                            "unavailable_reason": "This quiz is no longer available (its document may have been deleted).",
+                        }
+                    )
+                )
+            continue
+
+        if entry.activity_type == "AI Summary":
+            requested_type = _extract_summary_type(entry.detail)
+            rows = _get_doc_summaries(entry.document_id) if doc is not None else []
+            matched_row = None
+            if rows:
+                if requested_type is not None:
+                    matched_row = next(
+                        (r for r in rows if r.get("summary_type") == requested_type),
+                        None,
+                    )
+                else:
+                    matched_row = rows[0]
+            resolved_type = (
+                str(matched_row.get("summary_type"))
+                if matched_row is not None
+                else requested_type
+            )
+            label = _SUMMARY_TYPE_LABELS.get(resolved_type or "", "PDF Summary")
+            available = doc is not None and matched_row is not None
+            enriched.append(
+                entry.model_copy(
+                    update={
+                        "title": f"{label} — {entry.document_name}",
+                        "activity_type": "PDF Summary",
+                        "resource_id": resolved_type,
+                        "score_display": None,
+                        "can_open": available,
+                        "unavailable_reason": (
+                            None
+                            if available
+                            else "This summary is unavailable because the document or saved summary was removed."
+                        ),
+                    }
+                )
+            )
+            continue
+
+        if entry.activity_type == "Chat Q&A":
+            available = doc is not None
+            enriched.append(
+                entry.model_copy(
+                    update={
+                        "title": f"Chat Session — {entry.document_name}",
+                        "activity_type": "Chat / Q&A",
+                        "resource_id": entry.document_id if available else None,
+                        "score_display": None,
+                        "can_open": available,
+                        "unavailable_reason": (
+                            None
+                            if available
+                            else "This conversation is unavailable because the PDF document was deleted."
+                        ),
+                    }
+                )
+            )
+            continue
+
+        if entry.activity_type == "Uploaded PDF":
+            available = doc is not None
+            enriched.append(
+                entry.model_copy(
+                    update={
+                        "title": entry.document_name,
+                        "activity_type": "Uploaded PDF",
+                        "resource_id": entry.document_id if available else None,
+                        "score_display": None,
+                        "can_open": available,
+                        "unavailable_reason": (
+                            None
+                            if available
+                            else "This document is no longer in your library."
+                        ),
+                    }
+                )
+            )
+            continue
+
+        enriched.append(
+            entry.model_copy(
+                update={
+                    "title": entry.document_name,
+                    "can_open": False,
+                    "unavailable_reason": (
+                        "This document was deleted."
+                        if entry.activity_type == "Deleted Document"
+                        else "Details are unavailable for this activity."
+                    ),
+                }
+            )
+        )
+
+    return enriched
 
 
 @router.get("/overview", response_model=DashboardOverviewResponse)
@@ -56,11 +305,14 @@ def get_dashboard_overview(
     auth_store = get_auth_store()
 
     docs = session_store.list_documents(session_id)
-    activities = auth_store.list_activities(user.user_id, limit=25)
+    raw_activities = auth_store.list_activities(user.user_id, limit=30)
 
-    summaries_count = sum(1 for a in activities if a.activity_type == "AI Summary")
-    questions_count = sum(1 for a in activities if a.activity_type == "Chat Q&A")
-    concepts_count = sum(1 for a in activities if a.activity_type == "Key Concepts")
+    summaries_count = sum(1 for a in raw_activities if a.activity_type == "AI Summary")
+    questions_count = sum(1 for a in raw_activities if a.activity_type == "Chat Q&A")
+    concepts_count = sum(1 for a in raw_activities if a.activity_type == "Key Concepts")
+    enriched_activities = _enrich_activities_for_user(
+        user.user_id, session_id, raw_activities, docs=docs
+    )
 
     stats = DashboardStats(
         documents_count=len(docs),
@@ -76,8 +328,146 @@ def get_dashboard_overview(
         user=user,
         session_id=session_id,
         stats=stats,
-        recent_activity=activities,
+        recent_activity=enriched_activities,
         documents=[d.model_dump(mode="json") for d in docs],
+    )
+
+
+@router.get("/activities", response_model=list[ActivityEntry])
+def list_learning_activities(
+    limit: int = Query(default=50, ge=1, le=100),
+    user: UserPublic = Depends(require_authenticated_user),
+) -> list[ActivityEntry]:
+    """Return enriched clickable learning activities scoped strictly to the authenticated user."""
+    session_id = _user_session_id(user)
+    raw_activities = get_auth_store().list_activities(user.user_id, limit=limit)
+    return _enrich_activities_for_user(user.user_id, session_id, raw_activities)
+
+
+@router.get("/activities/{activity_id}", response_model=ActivityDetailResponse)
+def get_learning_activity_detail(
+    activity_id: str,
+    user: UserPublic = Depends(require_authenticated_user),
+) -> ActivityDetailResponse:
+    """Reopen a previously completed learning activity strictly owned by the user without regenerating."""
+    session_id = _user_session_id(user)
+    raw_activities = get_auth_store().list_activities(user.user_id, limit=100)
+    enriched_list = _enrich_activities_for_user(user.user_id, session_id, raw_activities)
+    entry = next((item for item in enriched_list if item.activity_id == activity_id), None)
+    if entry is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Learning activity not found.",
+        )
+
+    if not entry.can_open:
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="unavailable",
+            available=False,
+            message=entry.unavailable_reason or "This activity is no longer available.",
+        )
+
+    session_store = get_session_store()
+
+    if entry.activity_type in ("Quiz", "Quiz (In Progress)"):
+        if not entry.resource_id:
+            return ActivityDetailResponse(
+                activity=entry,
+                kind="unavailable",
+                available=False,
+                message="Original quiz record could not be located.",
+            )
+        quiz = get_quiz_store().get_quiz(user.user_id, entry.resource_id)
+        if quiz is None:
+            return ActivityDetailResponse(
+                activity=entry,
+                kind="unavailable",
+                available=False,
+                message="This quiz is no longer available (its document may have been deleted).",
+            )
+        if quiz.status == QuizStatus.SUBMITTED:
+            return ActivityDetailResponse(
+                activity=entry,
+                kind="quiz_results",
+                available=True,
+                quiz_results=build_results_from_record(quiz),
+            )
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="quiz_pending",
+            available=True,
+            quiz_public=_to_public_view(quiz),
+        )
+
+    doc = session_store.get_document(session_id, entry.document_id)
+    if doc is None:
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="unavailable",
+            available=False,
+            message="The source PDF document for this activity has been deleted.",
+        )
+
+    if entry.activity_type == "PDF Summary":
+        summary_type = entry.resource_id or _extract_summary_type(entry.detail)
+        saved_summary = (
+            session_store.get_cached_summary(doc, summary_type)
+            if summary_type
+            else None
+        )
+        if saved_summary is None and summary_type is None:
+            rows = [
+                r
+                for r in session_store.list_summaries(session_id, doc.document_id)
+                if r.get("summary_type") != "concepts" and str(r.get("content") or "").strip()
+            ]
+            if rows:
+                saved_summary = session_store.get_cached_summary(doc, str(rows[0]["summary_type"]))
+        if saved_summary is None:
+            return ActivityDetailResponse(
+                activity=entry,
+                kind="unavailable",
+                available=False,
+                message="Saved summary content is no longer available for this document.",
+                document=doc.model_dump(mode="json"),
+            )
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="summary",
+            available=True,
+            document=doc.model_dump(mode="json"),
+            summary=saved_summary,
+        )
+
+    if entry.activity_type == "Chat / Q&A":
+        messages = session_store.get_chat_history(session_id, doc.document_id)
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="chat",
+            available=True,
+            document=doc.model_dump(mode="json"),
+            chat_messages=messages,
+            message=(
+                None
+                if messages
+                else "No saved messages remain in this document's chat history."
+            ),
+        )
+
+    if entry.activity_type == "Uploaded PDF":
+        return ActivityDetailResponse(
+            activity=entry,
+            kind="document",
+            available=True,
+            document=doc.model_dump(mode="json"),
+        )
+
+    return ActivityDetailResponse(
+        activity=entry,
+        kind="unavailable",
+        available=False,
+        message=entry.unavailable_reason or "This activity cannot be reopened.",
     )
 
 
@@ -178,10 +568,8 @@ def dashboard_chat(
             top_k=payload.top_k,
             include_history=payload.include_history,
         )
-    except LLMConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except LLMInvocationError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except (LLMConfigurationError, LLMInvocationError) as exc:
+        raise_http_for_llm_error(exc)
 
     store.append_chat_messages(
         session_id,
@@ -197,6 +585,7 @@ def dashboard_chat(
         document_name=document.filename,
         activity_type="Chat Q&A",
         detail=payload.question.strip()[:80],
+        activity_id=f"chat_{document.document_id[:8]}_{uuid4().hex[:8]}",
     )
     return resp
 
@@ -222,26 +611,34 @@ def dashboard_summary(
 ) -> SummaryResponse:
     session_id = _user_session_id(user)
     document = get_owned_document(session_id, payload.document_id, require_indexed=True)
+    store = get_session_store()
+
+    if payload.batch_size is None:
+        cached = store.get_cached_summary(document, payload.summary_type.value)
+        if cached is not None:
+            return cached
+
     try:
         res = get_summarizer_service().summarize(
             document=document,
             summary_type=payload.summary_type,
             batch_size=payload.batch_size,
         )
-    except LLMConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except LLMInvocationError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except SummaryInProgressError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (LLMConfigurationError, LLMInvocationError) as exc:
+        raise_http_for_llm_error(exc)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    get_session_store().save_summary_response(session_id, res)
+    store.save_summary_response(session_id, res)
     get_auth_store().record_activity(
         user_id=user.user_id,
         document_id=document.document_id,
         document_name=document.filename,
         activity_type="AI Summary",
         detail=f"{payload.summary_type.value} summary",
+        activity_id=f"sum_{payload.summary_type.value}_{uuid4().hex[:8]}",
     )
     return res
 
@@ -253,19 +650,26 @@ def dashboard_concepts(
 ) -> ConceptsResponse:
     session_id = _user_session_id(user)
     document = get_owned_document(session_id, payload.document_id, require_indexed=True)
+    store = get_session_store()
+
+    if payload.batch_size is None:
+        cached = store.get_cached_concepts(document)
+        if cached is not None:
+            return cached
+
     try:
         res = get_summarizer_service().extract_concepts(
             document=document,
             batch_size=payload.batch_size,
         )
-    except LLMConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except LLMInvocationError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    except SummaryInProgressError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (LLMConfigurationError, LLMInvocationError) as exc:
+        raise_http_for_llm_error(exc)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    get_session_store().save_concepts_response(session_id, res)
+    store.save_concepts_response(session_id, res)
     get_auth_store().record_activity(
         user_id=user.user_id,
         document_id=document.document_id,

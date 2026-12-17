@@ -179,3 +179,163 @@ def test_section_summary_and_concepts_extraction(
         assert con_data["important_terminology"][0]["term"] == "all-MiniLM-L6-v2"
         assert len(con_data["main_takeaways"]) == 1
         assert con_data["batches_processed"] >= 2
+
+
+def test_large_pdf_balanced_reduce_timeout_504_and_duplicate_job_prevention(
+    isolated_env, monkeypatch
+):
+    import threading
+    import pymupdf
+    from backend.config import get_settings
+
+    # Build a larger 14-page PDF (~14 chunks) to verify char-bounded batching & tree reduce
+    doc = pymupdf.open()
+    for p_num in range(1, 15):
+        page = doc.new_page()
+        body = (
+            f"Section {p_num}: Distributed Retrieval Topic {p_num}.\n"
+            + (f"Detailed technical explanation for page {p_num} covering RAG indexing and citations. " * 14)
+        )
+        page.insert_text((50, 60), body, fontsize=10)
+    large_pdf = doc.tobytes()
+    doc.close()
+
+    monkeypatch.setenv("SUMMARY_MAX_BATCH_CHARS", "1800")
+    monkeypatch.setenv("LLM_MAX_RETRIES", "1")
+    monkeypatch.setenv("LLM_RETRY_BASE_DELAY_SECONDS", "0")
+    get_settings.cache_clear()
+
+    def _large_handler(idx: int, contents: list[str]) -> str:
+        joined = "\n".join(contents)
+        if "Intermediate Part" in joined:
+            return f"Condensed intermediate group {idx} [Pages 1-14]."
+        if "Intermediate Summaries:" in joined:
+            return "Final executive synthesis covering all 14 pages [Pages 1-14]."
+        return f"Map bullet summary {idx} [Page {idx}]."
+
+    app = create_app()
+    headers = {"X-Session-ID": "session_large_pdf"}
+    large_llm = _BatchTrackingFakeLLM(_large_handler)
+    monkeypatch.setattr(
+        "backend.routes.summary.get_summarizer_service",
+        lambda: SummarizerService(llm=large_llm),
+    )
+
+    with TestClient(app) as client:
+        up = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=headers,
+            files={"file": ("large_manual.pdf", large_pdf, "application/pdf")},
+        ).json()
+        doc_id = up["document_id"]
+        assert up["page_count"] == 14
+
+        large_res = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "complete", "batch_size": 3},
+        )
+        assert large_res.status_code == 200, large_res.text
+        large_data = large_res.json()
+        assert large_data["pages_covered"] == list(range(1, 15))
+        assert large_data["batches_processed"] >= 5
+        assert "Final executive synthesis" in large_data["content"]
+
+        # Exhausted 504 DEADLINE_EXCEEDED returns HTTP 504 Gateway Timeout (not generic 502)
+        class _DeadlineLLM:
+            def invoke(self, _messages):
+                raise RuntimeError("504 DEADLINE_EXCEEDED. Deadline expired before operation could complete.")
+
+        monkeypatch.setattr(
+            "backend.routes.summary.get_summarizer_service",
+            lambda: SummarizerService(llm=_DeadlineLLM()),
+        )
+        timeout_resp = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "short"},
+        )
+        assert timeout_resp.status_code == 504
+        assert "504 DEADLINE_EXCEEDED" in timeout_resp.json()["detail"]
+
+        # Duplicate concurrent summary request for same document/type returns 409 Conflict
+        started = threading.Event()
+        release = threading.Event()
+
+        class _SlowLLM:
+            def invoke(self, _messages):
+                started.set()
+                release.wait(timeout=5)
+                return SimpleNamespace(content="Completed summary.")
+
+        monkeypatch.setattr(
+            "backend.routes.summary.get_summarizer_service",
+            lambda: SummarizerService(llm=_SlowLLM()),
+        )
+
+        first_result: dict[str, int] = {}
+
+        def _run_first():
+            r = client.post(
+                "/api/summary",
+                headers=headers,
+                json={"document_id": doc_id, "summary_type": "detailed"},
+            )
+            first_result["status"] = r.status_code
+
+        t = threading.Thread(target=_run_first)
+        t.start()
+        assert started.wait(timeout=3)
+
+        dup_resp = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "detailed"},
+        )
+        assert dup_resp.status_code == 409
+        release.set()
+        t.join(timeout=5)
+        assert first_result["status"] == 200
+
+
+def test_summary_reuses_cached_summary_without_extra_llm_calls(
+    isolated_env, sample_pdf_bytes: bytes, monkeypatch
+):
+    call_count = {"n": 0}
+
+    class _CountingSummaryLLM:
+        def invoke(self, _messages):
+            call_count["n"] += 1
+            return SimpleNamespace(content="Cached Groq summary content.")
+
+    monkeypatch.setattr(
+        "backend.routes.summary.get_summarizer_service",
+        lambda: SummarizerService(llm=_CountingSummaryLLM()),
+    )
+
+    app = create_app()
+    headers = {"X-Session-ID": "session_cached_summary"}
+    with TestClient(app) as client:
+        doc_id = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=headers,
+            files={"file": ("rag_guide.pdf", sample_pdf_bytes, "application/pdf")},
+        ).json()["document_id"]
+
+        first = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "short"},
+        )
+        assert first.status_code == 200
+        calls_after_first = call_count["n"]
+        assert calls_after_first >= 1
+
+        second = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "short"},
+        )
+        assert second.status_code == 200
+        assert second.json()["content"] == first.json()["content"]
+        assert call_count["n"] == calls_after_first

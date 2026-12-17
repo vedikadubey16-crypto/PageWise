@@ -1,9 +1,12 @@
 """Authentication, OTP, and dashboard activity Pydantic schemas."""
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field
+
+from backend.models.quiz_schemas import QuizPublicResponse, QuizResultsResponse
+from backend.models.schemas import ChatMessage, SummaryResponse
 
 
 class UserPublic(BaseModel):
@@ -84,6 +87,25 @@ class ActivityEntry(BaseModel):
     activity_type: str
     detail: str = ""
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    title: str = ""
+    resource_id: Optional[str] = None
+    score_display: Optional[str] = None
+    can_open: bool = True
+    unavailable_reason: Optional[str] = None
+
+
+class ActivityDetailResponse(BaseModel):
+    """Full preserved payload for reopening a historical learning activity."""
+
+    activity: ActivityEntry
+    kind: str
+    available: bool = True
+    message: Optional[str] = None
+    document: Optional[dict[str, Any]] = None
+    summary: Optional[SummaryResponse] = None
+    chat_messages: list[ChatMessage] = Field(default_factory=list)
+    quiz_results: Optional[QuizResultsResponse] = None
+    quiz_public: Optional[QuizPublicResponse] = None
 
 
 class DashboardStats(BaseModel):

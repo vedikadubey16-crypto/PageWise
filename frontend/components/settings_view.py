@@ -54,7 +54,7 @@ def render_settings_view(health: Optional[dict[str, Any]]) -> None:
             )
             st.session_state["setting_top_k"] = top_k
             st.session_state["setting_batch_size"] = batch_size
-            st.caption("Applied immediately to Chat with PDF, Summary, and Key Concepts.")
+            st.caption("Applied immediately to Chat with PDF and Summary.")
 
     st.markdown("#### Session Isolation")
     with st.container(border=True):
@@ -67,6 +67,5 @@ def render_settings_view(health: Optional[dict[str, Any]]) -> None:
             st.session_state["session_id"] = f"pw_{uuid4().hex[:16]}"
             st.session_state.pop("active_document_id", None)
             st.session_state["summary_cache"] = {}
-            st.session_state["concepts_cache"] = {}
             st.session_state["pending_page"] = "Dashboard"
             st.rerun()

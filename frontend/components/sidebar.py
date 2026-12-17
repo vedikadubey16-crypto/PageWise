@@ -9,7 +9,6 @@ NAV_ITEMS = [
     "My Documents",
     "Summary",
     "Chat with PDF",
-    "Key Concepts",
     "Settings",
 ]
 

@@ -140,3 +140,276 @@ def test_register_otp_rate_limit_login_and_dashboard_isolation(
         sam_ov = client.get("/api/dashboard/overview").json()
         assert sam_ov["stats"]["documents_count"] == 0
         assert client.delete(f"/api/dashboard/documents/{doc_id}").status_code == 404
+
+
+def test_dashboard_ui_removed_key_concepts_and_reopens_learning_activities(
+    isolated_env, sample_pdf_bytes: bytes, monkeypatch
+):
+    from types import SimpleNamespace
+    from backend.config import PROJECT_ROOT
+    from backend.services.quiz_generator import QuizGeneratorService
+    from backend.services.rag_pipeline import RAGPipeline
+    from backend.services.summarizer import SummarizerService
+
+    dash_html = (PROJECT_ROOT / "app_ui" / "dashboard.html").read_text(encoding="utf-8")
+    dash_js = (PROJECT_ROOT / "app_ui" / "assets" / "js" / "dashboard.js").read_text(encoding="utf-8")
+    dash_css = (PROJECT_ROOT / "app_ui" / "assets" / "css" / "dashboard.css").read_text(encoding="utf-8")
+    login_html = (PROJECT_ROOT / "app_ui" / "login.html").read_text(encoding="utf-8")
+
+    # 1. Verify Key Concepts is completely removed from student-facing Dashboard & Login UI assets
+    assert "Key Concepts" not in dash_html
+    assert "key concepts" not in login_html.lower()
+    assert 'data-dash-view="concepts"' not in dash_html
+    assert 'data-view-panel="concepts"' not in dash_html
+    assert "concepts-doc-select" not in dash_js
+    assert "run-concepts-btn" not in dash_js
+    assert "/api/dashboard/concepts" not in dash_js
+    assert "repeat(2, minmax(0, 1fr))" in dash_css
+    assert "activity-detail-card" in dash_html
+    assert "activity-back-btn" in dash_html
+    assert "/api/dashboard/activities" in dash_js
+    assert "syncUrlState" in dash_js
+    assert "restoreRouteFromLocation" in dash_js
+    assert "activity_id" in dash_js
+    assert "dashboard.js?v=20261217f" in dash_html
+    assert "chat-mascot-companion" in dash_html
+    assert "Hey! Got your answer! 💜" in dash_html
+    assert "chat-mascot-bulb-wrap" in dash_html
+    assert "chat-violet-spinner" in dash_html
+    assert "setChatMascotState" in dash_js
+    assert '"Thinking..."' in dash_js
+    assert 'setChatMascotState("error"' in dash_js
+    assert "mascotSlowBlink" in dash_css
+    assert "mascotThinkMotion" in dash_css
+    assert "mascotFingerTap" in dash_css
+    assert "violetQmarkFade" in dash_css
+    assert "softSparkle" in dash_css
+    assert "width: 112px;" in dash_css
+
+    sent_otps: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(
+        "backend.routes.auth.send_otp_email",
+        lambda recipient, otp_code, purpose="register": sent_otps.append((recipient, otp_code, purpose)) or "ok",
+    )
+
+    class _FakeLLM:
+        def invoke(self, messages):
+            joined = "\n".join(str(getattr(m, "content", m)) for m in messages)
+            if "educational assessment generator" in joined.lower():
+                return SimpleNamespace(
+                    content=json.dumps(
+                        {
+                            "insufficient_content": False,
+                            "questions": [
+                                {
+                                    "question_text": f"Question {idx}: What does RAG retrieve?",
+                                    "question_type": "mcq",
+                                    "options": ["Passages", "Audio", "Shaders", "Frames"],
+                                    "correct_answer": "Passages",
+                                    "explanation": "Page 1 mentions retrieving passages.",
+                                    "topic": "RAG Basics",
+                                    "page_number": 1,
+                                }
+                                for idx in range(1, 6)
+                            ],
+                        }
+                    )
+                )
+            if "helpful assistant" in joined.lower() or "context" in joined.lower() or "question" in joined.lower():
+                if "detailed" in joined.lower():
+                    return SimpleNamespace(content="Preserved detailed summary [Page 1].")
+                if "Batch " in joined or "intermediate summaries" in joined.lower() or "Summary Type" in joined:
+                    return SimpleNamespace(content="Preserved short summary [Page 1].")
+                return SimpleNamespace(content="RAG retrieves external passages before generation [Page 1].")
+            if "detailed" in joined.lower():
+                return SimpleNamespace(content="Preserved detailed summary [Page 1].")
+            return SimpleNamespace(content="Preserved short summary [Page 1].")
+
+    fake_llm = _FakeLLM()
+    monkeypatch.setattr("backend.routes.dashboard.get_summarizer_service", lambda: SummarizerService(llm=fake_llm))
+    monkeypatch.setattr("backend.routes.dashboard.get_rag_pipeline", lambda: RAGPipeline(llm=fake_llm))
+    monkeypatch.setattr("backend.routes.quiz.get_quiz_generator", lambda: QuizGeneratorService(llm=fake_llm))
+
+    app = create_app()
+    with TestClient(app) as client_a, TestClient(app) as client_b:
+        # Register & verify Student A
+        client_a.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Priya Sharma",
+                "email": "priya@example.edu",
+                "password": "StrongPassword123!",
+                "confirm_password": "StrongPassword123!",
+            },
+        )
+        client_a.post(
+            "/api/auth/verify-otp",
+            json={"email": "priya@example.edu", "otp": sent_otps[-1][1]},
+        )
+
+        # Register & verify Student B
+        client_b.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Rohan Verma",
+                "email": "rohan@example.edu",
+                "password": "AnotherPassword99!",
+                "confirm_password": "AnotherPassword99!",
+            },
+        )
+        client_b.post(
+            "/api/auth/verify-otp",
+            json={"email": "rohan@example.edu", "otp": sent_otps[-1][1]},
+        )
+
+        # Upload PDF, create Summary, ask Chat Q&A, generate & submit Quiz
+        doc_resp = client_a.post(
+            "/api/dashboard/documents/upload?process_async=false",
+            files={"file": ("notes.pdf", sample_pdf_bytes, "application/pdf")},
+        )
+        assert doc_resp.status_code == 201
+        doc_id = doc_resp.json()["document_id"]
+
+        sum_resp = client_a.post(
+            "/api/dashboard/summary",
+            json={"document_id": doc_id, "summary_type": "short"},
+        )
+        assert sum_resp.status_code == 200
+        original_summary_text = sum_resp.json()["content"]
+
+        det_sum_resp = client_a.post(
+            "/api/dashboard/summary",
+            json={"document_id": doc_id, "summary_type": "detailed"},
+        )
+        assert det_sum_resp.status_code == 200
+        detailed_summary_text = det_sum_resp.json()["content"]
+
+        chat_resp = client_a.post(
+            "/api/dashboard/chat",
+            json={"document_id": doc_id, "question": "What does RAG retrieve?"},
+        )
+        assert chat_resp.status_code == 200
+
+        quiz_gen = client_a.post(
+            "/api/quiz/generate",
+            json={"document_id": doc_id, "mode": "quick", "difficulty": "easy", "question_format": "mcq"},
+        )
+        assert quiz_gen.status_code == 201
+        quiz_data = quiz_gen.json()
+        answers = {q["question_id"]: "Passages" for q in quiz_data["questions"]}
+        quiz_sub = client_a.post(f"/api/quiz/{quiz_data['quiz_id']}/submit", json={"answers": answers})
+        assert quiz_sub.status_code == 200
+
+        # Second quiz on the same document with 0/5 score to test exact activity ID matching
+        quiz_gen2 = client_a.post(
+            "/api/quiz/generate",
+            json={"document_id": doc_id, "mode": "quick", "difficulty": "hard", "question_format": "mcq"},
+        )
+        assert quiz_gen2.status_code == 201
+        quiz_data2 = quiz_gen2.json()
+        answers2 = {q["question_id"]: "Audio" for q in quiz_data2["questions"]}
+        quiz_sub2 = client_a.post(f"/api/quiz/{quiz_data2['quiz_id']}/submit", json={"answers": answers2})
+        assert quiz_sub2.status_code == 200
+
+        # Ensure NO LLM calls are made when listing or reopening any activity
+        class _FailIfCalledLLM:
+            def invoke(self, _msgs):
+                raise AssertionError("Reopening historical activity must NOT invoke the LLM!")
+
+        monkeypatch.setattr("backend.routes.dashboard.get_summarizer_service", lambda: SummarizerService(llm=_FailIfCalledLLM()))
+        monkeypatch.setattr("backend.routes.dashboard.get_rag_pipeline", lambda: RAGPipeline(llm=_FailIfCalledLLM()))
+        monkeypatch.setattr("backend.routes.quiz.get_quiz_generator", lambda: QuizGeneratorService(llm=_FailIfCalledLLM()))
+
+        acts_resp = client_a.get("/api/dashboard/activities")
+        assert acts_resp.status_code == 200
+        activities = acts_resp.json()
+        types = {a["activity_type"] for a in activities}
+        assert {"Quiz", "PDF Summary", "Chat / Q&A", "Uploaded PDF"}.issubset(types)
+
+        quiz_acts = [a for a in activities if a["activity_type"] == "Quiz"]
+        assert len(quiz_acts) == 2
+        quiz_act_1 = next(a for a in quiz_acts if a["resource_id"] == quiz_data["quiz_id"])
+        quiz_act_2 = next(a for a in quiz_acts if a["resource_id"] == quiz_data2["quiz_id"])
+        short_sum_act = next(a for a in activities if a["activity_type"] == "PDF Summary" and a["resource_id"] == "short")
+        detailed_sum_act = next(a for a in activities if a["activity_type"] == "PDF Summary" and a["resource_id"] == "detailed")
+        chat_act = next(a for a in activities if a["activity_type"] == "Chat / Q&A")
+        assert quiz_act_1["score_display"] == "5/5 (100%)"
+        assert quiz_act_2["score_display"] == "0/5 (0%)"
+
+        # Reopen OLDER Quiz #1 (not latest Quiz #2) -> exact 5/5 quiz results preserved
+        quiz_detail = client_a.get(f"/api/dashboard/activities/{quiz_act_1['activity_id']}").json()
+        assert quiz_detail["kind"] == "quiz_results"
+        assert quiz_detail["available"] is True
+        assert quiz_detail["quiz_results"]["quiz_id"] == quiz_data["quiz_id"]
+        assert quiz_detail["quiz_results"]["score"] == 5
+        assert len(quiz_detail["quiz_results"]["question_reviews"]) == 5
+        assert quiz_detail["quiz_results"]["question_reviews"][0]["user_answer"] == "Passages"
+        assert quiz_detail["quiz_results"]["question_reviews"][0]["correct_answer"] == "Passages"
+        assert "Passages" in quiz_detail["quiz_results"]["question_reviews"][0]["options"]
+
+        # Refreshing dashboard with ?view=activity&activity_id=... serves protected dashboard shell cleanly
+        refresh_page = client_a.get(f"/dashboard?view=activity&activity_id={quiz_act_1['activity_id']}")
+        assert refresh_page.status_code == 200
+        assert "dashboard.js?v=20261217" in refresh_page.text
+        assert "dash-mascot-stage" in refresh_page.text
+        assert "/app-ui/assets/images/pagewise-mascot.webp" in refresh_page.text
+        assert "/app-ui/assets/images/pagewise-mascot.gif" in refresh_page.text
+
+        # Mascot animated WebP & GIF + Chat layered WebP assets serve cleanly with valid size
+        webp_res = client_a.get("/app-ui/assets/images/pagewise-mascot.webp")
+        gif_res = client_a.get("/app-ui/assets/images/pagewise-mascot.gif")
+        assert webp_res.status_code == 200 and len(webp_res.content) > 10000
+        assert gif_res.status_code == 200 and len(gif_res.content) > 10000
+        for asset in (
+            "mascot-chat-calm.webp",
+            "mascot-chat-think-up.webp",
+            "mascot-chat-blink.webp",
+            "mascot-chat-finger.webp",
+            "mascot-chat-happy.webp",
+        ):
+            asset_res = client_a.get(f"/app-ui/assets/images/{asset}")
+            assert asset_res.status_code == 200 and len(asset_res.content) > 2000
+
+        # Failed dashboard chat request returns clear HTTP error (never faking success)
+        failed_chat = client_a.post(
+            "/api/dashboard/chat",
+            json={"document_id": "missing_doc_999", "question": "What is RAG?"},
+        )
+        assert failed_chat.status_code == 404
+        from backend.services.llm_client import LLMServiceUnavailableError
+
+        class _ErrorChatRAG:
+            def answer_question(self, **_kwargs):
+                raise LLMServiceUnavailableError("Groq temporary 503 outage")
+
+        monkeypatch.setattr("backend.routes.dashboard.get_rag_pipeline", lambda: _ErrorChatRAG())
+        failed_llm_chat = client_a.post(
+            "/api/dashboard/chat",
+            json={"document_id": doc_id, "question": "Trigger error state"},
+        )
+        assert failed_llm_chat.status_code == 503
+
+        # Reopen OLDER Short Summary (not latest Detailed Summary) -> exact content preserved
+        sum_detail = client_a.get(f"/api/dashboard/activities/{short_sum_act['activity_id']}").json()
+        assert sum_detail["kind"] == "summary"
+        assert sum_detail["summary"]["summary_type"] == "short"
+        assert sum_detail["summary"]["content"] == original_summary_text
+        assert detailed_summary_text != original_summary_text
+
+        # Reopen Chat
+        chat_detail = client_a.get(f"/api/dashboard/activities/{chat_act['activity_id']}").json()
+        assert chat_detail["kind"] == "chat"
+        assert len(chat_detail["chat_messages"]) == 2
+        assert chat_detail["chat_messages"][0]["content"] == "What does RAG retrieve?"
+
+        # Strict user-level isolation & missing activity 404
+        assert client_b.get(f"/api/dashboard/activities/{quiz_act_1['activity_id']}").status_code == 404
+        assert client_b.get(f"/api/dashboard/activities/{short_sum_act['activity_id']}").status_code == 404
+        assert client_a.get("/api/dashboard/activities/nonexistent_activity_999").status_code == 404
+
+        # Graceful handling after document deletion
+        assert client_a.delete(f"/api/dashboard/documents/{doc_id}").status_code == 200
+        deleted_sum = client_a.get(f"/api/dashboard/activities/{short_sum_act['activity_id']}").json()
+        assert deleted_sum["available"] is False
+        assert deleted_sum["kind"] == "unavailable"
+        assert deleted_sum["message"]

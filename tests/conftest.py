@@ -8,6 +8,7 @@ import pytest
 
 from backend.config import get_settings
 from backend.database.supabase_client import reset_supabase_client
+from backend.services.llm_client import reset_groq_cooldown
 
 
 @pytest.fixture()
@@ -18,7 +19,9 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("DATA_DIR", str(data_dir))
     monkeypatch.setenv("CHROMA_PERSIST_DIR", str(chroma_dir))
     monkeypatch.setenv("CHROMA_COLLECTION_NAME", f"test_col_{os.getpid()}")
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "test_groq_key_placeholder")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
     monkeypatch.setenv("SMTP_HOST", "")
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("SUPABASE_URL", "")
@@ -26,9 +29,11 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     get_settings.cache_clear()
     reset_supabase_client()
+    reset_groq_cooldown()
     yield {"data_dir": data_dir, "chroma_dir": chroma_dir}
     get_settings.cache_clear()
     reset_supabase_client()
+    reset_groq_cooldown()
 
 
 @pytest.fixture()

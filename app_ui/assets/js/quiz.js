@@ -458,5 +458,17 @@ export function initQuizModule({ onActivityUpdate } = {}) {
       syncModeFields();
       loadAnalytics();
     },
+    resumeQuiz: (quizPublic) => {
+      if (!quizPublic) return;
+      clearQuizAlert();
+      qState.activeQuiz = quizPublic;
+      qState.currentIndex = 0;
+      qState.answers = {};
+      setupCard.hidden = true;
+      resultsCard.hidden = true;
+      playerCard.hidden = false;
+      renderActiveQuestion();
+      loadAnalytics();
+    },
   };
 }

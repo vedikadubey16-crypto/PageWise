@@ -199,6 +199,71 @@ class SessionStore:
             state = self._read_state(session_id)
             return list(state["summaries"].get(document_id, {}).values())
 
+    def clear_summaries(self, session_id: str, document_id: str) -> None:
+        repo = self._repo()
+        if repo is not None:
+            repo.clear_summaries(session_id, document_id)
+            return
+        with self._lock:
+            state = self._read_state(session_id)
+            state["summaries"].pop(document_id, None)
+            self._write_state(session_id, state)
+
+    def get_cached_summary(
+        self, document: DocumentMetadata, summary_type: str
+    ) -> Optional[Any]:
+        """Return persisted SummaryResponse if available so identical summaries avoid redundant LLM calls."""
+        from backend.models.schemas import SectionSummaryItem, SummaryResponse, SummaryType
+
+        for row in self.list_summaries(document.session_id, document.document_id):
+            if row.get("summary_type") != summary_type:
+                continue
+            content = str(row.get("content") or "").strip()
+            if not content:
+                continue
+            payload = row.get("payload") or {}
+            sections = [
+                SectionSummaryItem.model_validate(s)
+                for s in (payload.get("sections") or [])
+            ]
+            return SummaryResponse(
+                document_id=document.document_id,
+                document_name=document.filename,
+                summary_type=SummaryType(summary_type),
+                content=content,
+                sections=sections,
+                chunks_processed=int(row.get("chunks_processed") or document.chunk_count or 0),
+                batches_processed=int(row.get("batches_processed") or 1),
+                pages_covered=[int(p) for p in (payload.get("pages_covered") or [])],
+            )
+        return None
+
+    def get_cached_concepts(self, document: DocumentMetadata) -> Optional[Any]:
+        """Return persisted ConceptsResponse if already extracted for this document."""
+        from backend.models.schemas import ConceptDefinition, ConceptsResponse
+
+        for row in self.list_summaries(document.session_id, document.document_id):
+            if row.get("summary_type") != "concepts":
+                continue
+            payload = row.get("payload") or {}
+            topics = list(payload.get("important_topics") or [])
+            concepts = [ConceptDefinition.model_validate(c) for c in (payload.get("key_concepts") or [])]
+            terms = [ConceptDefinition.model_validate(t) for t in (payload.get("important_terminology") or [])]
+            takeaways = list(payload.get("main_takeaways") or [])
+            if not any([topics, concepts, terms, takeaways]):
+                continue
+            return ConceptsResponse(
+                document_id=document.document_id,
+                document_name=document.filename,
+                important_topics=topics,
+                key_concepts=concepts,
+                important_terminology=terms,
+                main_takeaways=takeaways,
+                chunks_processed=int(row.get("chunks_processed") or document.chunk_count or 0),
+                batches_processed=int(row.get("batches_processed") or 1),
+            )
+        return None
+
     def save_summary_response(self, session_id: str, res: Any) -> dict:
         """Persist a SummaryResponse without altering summarization pipeline behavior."""
         return self.save_summary(

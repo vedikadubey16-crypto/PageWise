@@ -1,7 +1,7 @@
 /* Protected PageWise Dashboard logic: auth guard, sidebar nav, upload, library, and AI tools */
 
 import { apiFetch } from "./auth-common.js";
-import { initQuizModule } from "./quiz.js";
+import { initQuizModule } from "./quiz.js?v=20261217";
 
 let quizController = null;
 
@@ -9,6 +9,9 @@ const state = {
   user: null,
   documents: [],
   recentActivity: [],
+  learningActivities: [],
+  activityFilter: "all",
+  selectedActivityId: null,
   stats: null,
   activeView: "dashboard",
   activeDocId: null,
@@ -61,6 +64,21 @@ function formatDate(iso) {
   }
 }
 
+function formatDateTime(iso) {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
 function formatBytes(bytes) {
   const b = Number(bytes || 0);
   if (b < 1024) return `${b} B`;
@@ -73,20 +91,83 @@ function setMobileSidebar(open) {
   els.overlay?.classList.toggle("is-open", open);
 }
 
-function switchView(viewName) {
-  state.activeView = viewName;
+const VALID_VIEWS = new Set(["dashboard", "documents", "summary", "chat", "quiz", "activity", "settings"]);
+
+function syncUrlState(viewName, activityId = null, { replace = false } = {}) {
+  try {
+    const url = new URL(window.location.href);
+    if (!viewName || viewName === "dashboard") {
+      url.searchParams.delete("view");
+      url.searchParams.delete("activity_id");
+    } else {
+      url.searchParams.set("view", viewName);
+      if (viewName === "activity" && activityId) {
+        url.searchParams.set("activity_id", activityId);
+      } else {
+        url.searchParams.delete("activity_id");
+      }
+    }
+    const nextPath = `${url.pathname}${url.search}`;
+    const currentPath = `${window.location.pathname}${window.location.search}`;
+    if (nextPath === currentPath) return;
+    const historyState = { view: viewName, activityId: activityId || null };
+    if (replace) {
+      window.history.replaceState(historyState, "", nextPath);
+    } else {
+      window.history.pushState(historyState, "", nextPath);
+    }
+  } catch {
+    // Ignore history API restrictions in embedded environments
+  }
+}
+
+function showActivityListPanel() {
+  const listCard = document.getElementById("activity-list-card");
+  const detailCard = document.getElementById("activity-detail-card");
+  if (listCard) listCard.hidden = false;
+  if (detailCard) detailCard.hidden = true;
+  state.selectedActivityId = null;
+}
+
+function goBackToLearningActivity({ updateHistory = true } = {}) {
+  showActivityListPanel();
+  if (state.activeView !== "activity") {
+    switchView("activity", { updateHistory });
+    return;
+  }
+  if (updateHistory) {
+    syncUrlState("activity", null);
+  }
+  loadFullLearningActivities();
+}
+
+function switchView(viewName, { preserveActivityDetail = false, updateHistory = true } = {}) {
+  const targetView = VALID_VIEWS.has(viewName) ? viewName : "dashboard";
+  state.activeView = targetView;
   els.navButtons.forEach((btn) => {
-    btn.classList.toggle("is-active", btn.getAttribute("data-dash-view") === viewName);
+    btn.classList.toggle("is-active", btn.getAttribute("data-dash-view") === targetView);
   });
   els.views.forEach((panel) => {
-    panel.hidden = panel.getAttribute("data-view-panel") !== viewName;
+    panel.hidden = panel.getAttribute("data-view-panel") !== targetView;
   });
   setMobileSidebar(false);
 
-  if (["summary", "chat", "concepts", "quiz"].includes(viewName)) {
+  if (updateHistory && !(targetView === "activity" && preserveActivityDetail)) {
+    syncUrlState(targetView, null);
+  }
+
+  if (["summary", "chat", "quiz"].includes(targetView)) {
     syncWorkspaceSelectors();
   }
-  if (viewName === "quiz" && quizController) {
+  if (targetView === "chat") {
+    const chatDocId = document.getElementById("chat-doc-select")?.value;
+    if (chatDocId) loadSavedChatFeed(chatDocId);
+  }
+  if (targetView === "activity" && !preserveActivityDetail) {
+    showActivityListPanel();
+    loadFullLearningActivities();
+  }
+  if (targetView === "quiz" && quizController) {
     quizController.onViewActivated();
   }
 }
@@ -147,7 +228,7 @@ function renderDocumentLists() {
           <p>${
             state.documents.length
               ? "Try clearing your search or status filter."
-              : "Upload your first PDF to start generating summaries, Q&A citations, and key concepts."
+              : "Upload your first PDF to start generating summaries, Q&A citations, and quizzes."
           }</p>
           ${
             state.documents.length
@@ -205,50 +286,73 @@ function renderDocumentLists() {
   });
 }
 
-function renderRecentActivity() {
-  const lists = [
-    document.getElementById("dashboard-activity-list"),
-    document.getElementById("full-activity-list"),
-  ];
+function activityBadgeClass(activityType) {
+  const t = String(activityType || "").toLowerCase();
+  if (t.includes("quiz")) return "activity-type-badge activity-type-badge--quiz";
+  if (t.includes("summary")) return "activity-type-badge activity-type-badge--summary";
+  if (t.includes("chat")) return "activity-type-badge activity-type-badge--chat";
+  return "activity-type-badge activity-type-badge--upload";
+}
 
-  lists.forEach((listEl, idx) => {
-    if (!listEl) return;
-    const items = idx === 0 ? state.recentActivity.slice(0, 5) : state.recentActivity;
-    if (!items.length) {
-      listEl.innerHTML = `
-        <div class="empty-state">
-          <h3>No activity yet</h3>
-          <p>Recent uploads, summaries, and Q&amp;A sessions appear here automatically.</p>
-        </div>
-      `;
-      return;
-    }
+function renderActivityRowHtml(act) {
+  const title = act.title || act.document_name || "Learning Activity";
+  const docLabel = act.document_name ? `Document: ${escapeHtml(act.document_name)}` : "";
+  const when = formatDateTime(act.timestamp);
+  const detailText = act.detail ? escapeHtml(act.detail) : "";
+  const metaParts = [docLabel, when, detailText].filter(Boolean);
+  const isAvailable = act.can_open !== false;
+  const openLabel = isAvailable ? "Open &rarr;" : "Unavailable";
 
-    listEl.innerHTML = items
-      .map(
-        (act) => `
-      <div class="activity-item">
-        <div style="min-width:0;">
-          <div class="activity-title">${escapeHtml(act.activity_type)} — ${escapeHtml(act.document_name)}</div>
-          <div class="activity-meta">${formatDate(act.timestamp)}${act.detail ? ` • ${escapeHtml(act.detail)}` : ""}</div>
+  return `
+    <button
+      type="button"
+      class="activity-item ${isAvailable ? "" : "activity-item--unavailable"}"
+      data-activity-id="${escapeHtml(act.activity_id)}"
+      aria-label="Open ${escapeHtml(act.activity_type)}: ${escapeHtml(title)}"
+    >
+      <div class="activity-item-main">
+        <div class="activity-title-row">
+          <span class="activity-title">${escapeHtml(title)}</span>
+          <span class="${activityBadgeClass(act.activity_type)}">${escapeHtml(act.activity_type)}</span>
         </div>
-        ${
-          state.documents.some((d) => d.document_id === act.document_id && d.status === "indexed")
-            ? `<button type="button" class="btn btn-ghost btn-sm" data-act-doc="${escapeHtml(act.document_id)}">Open</button>`
-            : ""
-        }
+        <div class="activity-meta">${metaParts.join(" • ")}</div>
       </div>
-    `
-      )
-      .join("");
+      <div class="activity-item-side">
+        ${act.score_display ? `<span class="activity-score-pill">${escapeHtml(act.score_display)}</span>` : ""}
+        <span class="activity-open-hint">${openLabel}</span>
+      </div>
+    </button>
+  `;
+}
 
-    listEl.querySelectorAll("[data-act-doc]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.activeDocId = btn.getAttribute("data-act-doc");
-        switchView("chat");
-      });
+function bindActivityRowClicks(container) {
+  if (!container) return;
+  container.querySelectorAll("[data-activity-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const actId = btn.getAttribute("data-activity-id");
+      if (actId) openActivityDetail(actId);
     });
   });
+}
+
+function renderRecentActivity() {
+  const dashList = document.getElementById("dashboard-activity-list");
+  if (dashList) {
+    const items = state.recentActivity.slice(0, 5);
+    if (!items.length) {
+      dashList.innerHTML = `
+        <div class="empty-state">
+          <h3>No activity yet</h3>
+          <p>Recent uploads, summaries, quizzes, and Q&amp;A sessions appear here automatically.</p>
+        </div>
+      `;
+    } else {
+      dashList.innerHTML = items.map(renderActivityRowHtml).join("");
+      bindActivityRowClicks(dashList);
+    }
+  }
+
+  renderFullActivityList();
 
   if (els.notifList) {
     els.notifList.innerHTML = state.recentActivity.length
@@ -256,10 +360,358 @@ function renderRecentActivity() {
           .slice(0, 4)
           .map(
             (a) =>
-              `<div style="padding:7px 0; border-bottom:1px solid #f1f5f9; font-size:0.82rem;"><strong>${escapeHtml(a.activity_type)}</strong>: ${escapeHtml(a.document_name)}</div>`
+              `<button type="button" data-notif-activity-id="${escapeHtml(a.activity_id)}" style="display:block; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid #f1f5f9; padding:8px 4px; font-size:0.82rem; cursor:pointer;"><strong>${escapeHtml(a.activity_type)}</strong>: ${escapeHtml(a.title || a.document_name)}</button>`
           )
           .join("")
       : '<div style="font-size:0.82rem; color:#64748b;">No new notifications yet.</div>';
+
+    els.notifList.querySelectorAll("[data-notif-activity-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-notif-activity-id");
+        if (els.notifPopover) els.notifPopover.hidden = true;
+        els.notifBtn?.setAttribute("aria-expanded", "false");
+        if (id) openActivityDetail(id);
+      });
+    });
+  }
+}
+
+function renderFullActivityList() {
+  const fullList = document.getElementById("full-activity-list");
+  if (!fullList) return;
+
+  const source = state.learningActivities.length ? state.learningActivities : state.recentActivity;
+  const filtered = source.filter((item) => {
+    if (state.activityFilter === "all") return true;
+    if (state.activityFilter === "Quiz") {
+      return String(item.activity_type || "").startsWith("Quiz");
+    }
+    return item.activity_type === state.activityFilter;
+  });
+
+  if (!filtered.length) {
+    fullList.innerHTML = `
+      <div class="empty-state">
+        <h3>${source.length ? "No matching activities" : "No learning activity yet"}</h3>
+        <p>${
+          source.length
+            ? "Try selecting a different activity type filter."
+            : "Complete a quiz, generate a PDF summary, or chat with a document to build your learning history."
+        }</p>
+      </div>
+    `;
+    return;
+  }
+
+  fullList.innerHTML = filtered.map(renderActivityRowHtml).join("");
+  bindActivityRowClicks(fullList);
+}
+
+async function loadFullLearningActivities() {
+  const fullList = document.getElementById("full-activity-list");
+  if (fullList && !state.learningActivities.length && !state.recentActivity.length) {
+    fullList.innerHTML = '<div class="activity-loading-box">Loading your learning activities...</div>';
+  }
+  try {
+    const items = await apiFetch("/api/dashboard/activities?limit=50");
+    state.learningActivities = Array.isArray(items) ? items : [];
+    renderFullActivityList();
+  } catch (err) {
+    if (fullList) {
+      fullList.innerHTML = `
+        <div class="empty-state">
+          <h3>Unable to load activities</h3>
+          <p>${escapeHtml(err.message || "Please try refreshing the page.")}</p>
+        </div>
+      `;
+    }
+  }
+}
+
+function renderQuizReviewDetail(results) {
+  const topicRows = (results.topic_performance || [])
+    .map(
+      (tp) => `
+      <tr>
+        <td>${escapeHtml(tp.topic)}</td>
+        <td>${tp.questions_attempted}</td>
+        <td>${tp.correct_answers}</td>
+        <td>${tp.incorrect_answers}</td>
+        <td>${Number(tp.accuracy_percentage || 0).toFixed(0)}%</td>
+      </tr>`
+    )
+    .join("");
+
+  const weakHtml = (results.weak_topics || []).length
+    ? `<div class="quiz-alert quiz-alert--error" style="margin:16px 0;">
+        <strong>Recommended Revision Topics:</strong>
+        <ul style="margin:6px 0 0 18px; padding:0;">
+          ${results.weak_topics.map((w) => `<li>${escapeHtml(w.recommendation)}</li>`).join("")}
+        </ul>
+      </div>`
+    : `<div class="quiz-alert quiz-alert--info" style="margin:16px 0;">Strong performance across all topics in this quiz.</div>`;
+
+  const reviewHtml = (results.question_reviews || [])
+    .map((item, idx) => {
+      const optionsHtml = (item.options || []).length
+        ? `<div class="activity-option-list">
+            ${item.options
+              .map((opt) => {
+                const isCorrectOpt = opt === item.correct_answer;
+                const isUserOpt = opt === item.user_answer;
+                let cls = "activity-option-pill";
+                let tag = "";
+                if (isCorrectOpt) {
+                  cls += " activity-option-pill--correct";
+                  tag = isUserOpt ? " (Your answer • Correct)" : " (Correct answer)";
+                } else if (isUserOpt) {
+                  cls += " activity-option-pill--wrong";
+                  tag = " (Your answer)";
+                }
+                return `<div class="${cls}">${escapeHtml(opt)}${escapeHtml(tag)}</div>`;
+              })
+              .join("")}
+          </div>`
+        : "";
+
+      return `
+        <div class="review-card ${item.is_correct ? "review-card--correct" : "review-card--incorrect"}">
+          <div class="quiz-badges" style="margin-bottom:8px;">
+            <span class="quiz-badge">${escapeHtml(item.topic)}</span>
+            <span class="quiz-badge ${item.is_correct ? "" : "quiz-badge--neutral"}">${item.is_correct ? "Correct" : "Incorrect"}</span>
+            ${item.page_number ? `<span class="quiz-badge quiz-badge--neutral">Page ${item.page_number}</span>` : ""}
+          </div>
+          <div style="font-weight:700; color:#0f172a; margin-bottom:6px;">Q${idx + 1}. ${escapeHtml(item.question_text)}</div>
+          ${optionsHtml}
+          <div style="font-size:0.85rem; margin-bottom:4px;">Selected Answer: <strong>${escapeHtml(item.user_answer || "Not answered")}</strong></div>
+          <div style="font-size:0.85rem; margin-bottom:8px; color:#047857;">Correct Answer: <strong>${escapeHtml(item.correct_answer)}</strong></div>
+          <div style="font-size:0.84rem; color:#475569; line-height:1.5;">${escapeHtml(item.explanation)}</div>
+        </div>`;
+    })
+    .join("");
+
+  return `
+    <div class="activity-detail-header">
+      <div>
+        <h2 class="activity-detail-title">${escapeHtml(results.title)}</h2>
+        <p class="activity-detail-sub">${escapeHtml(results.document_name)} • Submitted ${formatDateTime(results.submitted_at)}</p>
+      </div>
+    </div>
+    <div class="quiz-score-grid">
+      <div class="stat-tile"><div class="stat-label">Total Score</div><div class="stat-value">${results.score} / ${results.total_questions}</div></div>
+      <div class="stat-tile"><div class="stat-label">Correct</div><div class="stat-value">${results.correct_answers}</div></div>
+      <div class="stat-tile"><div class="stat-label">Incorrect</div><div class="stat-value">${results.incorrect_answers}</div></div>
+      <div class="stat-tile"><div class="stat-label">Percentage</div><div class="stat-value">${Number(results.percentage || 0).toFixed(0)}%</div></div>
+    </div>
+    ${
+      topicRows
+        ? `<h3 style="font-size:0.95rem; margin:0 0 8px;">Topic-Wise Performance</h3>
+           <table class="topic-table">
+             <thead><tr><th>Topic</th><th>Attempted</th><th>Correct</th><th>Incorrect</th><th>Accuracy</th></tr></thead>
+             <tbody>${topicRows}</tbody>
+           </table>`
+        : ""
+    }
+    ${weakHtml}
+    <h3 style="font-size:0.95rem; margin:18px 0 10px;">Questions &amp; Answers</h3>
+    ${reviewHtml}
+  `;
+}
+
+function renderSummaryActivityDetail(detail) {
+  const s = detail.summary;
+  const pages = (s.pages_covered || []).length ? `Pages ${s.pages_covered.join(", ")}` : "All indexed pages";
+  const sectionsHtml = (s.sections || []).length
+    ? `<div style="margin-top:16px;">
+        <h3 style="font-size:0.95rem; margin:0 0 8px;">Section Breakdown</h3>
+        ${s.sections
+          .map(
+            (sec) => `
+            <div class="activity-section-card">
+              <h4>${escapeHtml(sec.title)} ${sec.page_range ? `<span style="font-weight:500; color:#64748b;">(${escapeHtml(sec.page_range)})</span>` : ""}</h4>
+              <div style="font-size:0.88rem; color:#334155; white-space:pre-wrap; line-height:1.55;">${escapeHtml(sec.summary)}</div>
+            </div>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
+  return `
+    <div class="activity-detail-header">
+      <div>
+        <h2 class="activity-detail-title">${escapeHtml(detail.activity.title || s.document_name)}</h2>
+        <p class="activity-detail-sub">
+          ${escapeHtml(s.document_name)} • ${escapeHtml(pages)} • ${s.chunks_processed} chunks in ${s.batches_processed} batches
+        </p>
+      </div>
+    </div>
+    <div class="workspace-output-box" style="margin-top:0;">${escapeHtml(s.content)}</div>
+    ${sectionsHtml}
+  `;
+}
+
+function renderChatActivityDetail(detail) {
+  const msgs = detail.chat_messages || [];
+  const doc = detail.document;
+  const feedHtml = msgs.length
+    ? msgs
+        .map((m) => {
+          if (m.role === "user") {
+            return `<div class="chat-msg chat-msg--user">${escapeHtml(m.content)}</div>`;
+          }
+          const pages = [...new Set((m.sources || []).map((s) => `Page ${s.page_number}`))];
+          const citeText = pages.length ? `\n\nSources: ${pages.join(", ")}` : "";
+          return `<div class="chat-msg chat-msg--assistant">${escapeHtml(m.content + citeText)}</div>`;
+        })
+        .join("")
+    : `<div class="empty-state"><h3>No saved messages</h3><p>${escapeHtml(detail.message || "This conversation has no persisted messages yet.")}</p></div>`;
+
+  const canContinue = doc && doc.status === "indexed";
+  return `
+    <div class="activity-detail-header">
+      <div>
+        <h2 class="activity-detail-title">${escapeHtml(detail.activity.title || detail.activity.document_name)}</h2>
+        <p class="activity-detail-sub">Preserved Q&amp;A conversation (${msgs.length} messages)</p>
+      </div>
+      ${
+        canContinue
+          ? `<button type="button" class="btn btn-primary btn-sm" id="activity-continue-chat-btn">Continue Conversation</button>`
+          : ""
+      }
+    </div>
+    <div class="chat-history-feed" style="max-height:520px;">${feedHtml}</div>
+  `;
+}
+
+async function openActivityDetail(activityId, { updateHistory = true } = {}) {
+  if (!activityId) return;
+  if (state.activeView !== "activity") {
+    switchView("activity", { preserveActivityDetail: true, updateHistory: false });
+  }
+  if (updateHistory) {
+    syncUrlState("activity", activityId);
+  }
+  const listCard = document.getElementById("activity-list-card");
+  const detailCard = document.getElementById("activity-detail-card");
+  const detailBody = document.getElementById("activity-detail-body");
+  const detailBadges = document.getElementById("activity-detail-badges");
+  if (!detailCard || !detailBody || !listCard) return;
+
+  state.selectedActivityId = activityId;
+  listCard.hidden = true;
+  detailCard.hidden = false;
+  if (detailBadges) detailBadges.innerHTML = "";
+  detailBody.innerHTML = '<div class="activity-loading-box">Loading saved activity...</div>';
+
+  try {
+    const detail = await apiFetch(`/api/dashboard/activities/${encodeURIComponent(activityId)}`);
+    const act = detail.activity;
+
+    if (detailBadges) {
+      detailBadges.innerHTML = `
+        <span class="${activityBadgeClass(act.activity_type)}">${escapeHtml(act.activity_type)}</span>
+        <span class="quiz-badge quiz-badge--neutral">${escapeHtml(formatDateTime(act.timestamp))}</span>
+        ${act.score_display ? `<span class="activity-score-pill">${escapeHtml(act.score_display)}</span>` : ""}
+      `;
+    }
+
+    if (!detail.available || detail.kind === "unavailable") {
+      detailBody.innerHTML = `
+        <div class="empty-state">
+          <h3>Activity Unavailable</h3>
+          <p>${escapeHtml(detail.message || "This learning activity is no longer available.")}</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="activity-unavail-back-btn">Back to Learning Activity</button>
+        </div>
+      `;
+      detailBody.querySelector("#activity-unavail-back-btn")?.addEventListener("click", () => goBackToLearningActivity());
+      return;
+    }
+
+    if (detail.kind === "quiz_results" && detail.quiz_results) {
+      detailBody.innerHTML = renderQuizReviewDetail(detail.quiz_results);
+      return;
+    }
+
+    if (detail.kind === "quiz_pending" && detail.quiz_public) {
+      const q = detail.quiz_public;
+      detailBody.innerHTML = `
+        <div class="activity-detail-header">
+          <div>
+            <h2 class="activity-detail-title">${escapeHtml(q.title)}</h2>
+            <p class="activity-detail-sub">${escapeHtml(q.document_name)} • ${q.total_questions} questions • ${escapeHtml(q.difficulty)} difficulty</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="activity-resume-quiz-btn">Resume This Quiz</button>
+        </div>
+        <div class="empty-state" style="text-align:left;">
+          <h3>Quiz In Progress</h3>
+          <p style="margin-bottom:0;">This quiz has been generated from your PDF and has not been submitted yet. Click <strong>Resume This Quiz</strong> to continue without generating a new quiz.</p>
+        </div>
+      `;
+      detailBody.querySelector("#activity-resume-quiz-btn")?.addEventListener("click", () => {
+        state.activeDocId = q.document_id;
+        switchView("quiz");
+        quizController?.resumeQuiz(q);
+      });
+      return;
+    }
+
+    if (detail.kind === "summary" && detail.summary) {
+      detailBody.innerHTML = renderSummaryActivityDetail(detail);
+      return;
+    }
+
+    if (detail.kind === "chat") {
+      detailBody.innerHTML = renderChatActivityDetail(detail);
+      detailBody.querySelector("#activity-continue-chat-btn")?.addEventListener("click", () => {
+        state.activeDocId = act.document_id;
+        switchView("chat");
+      });
+      return;
+    }
+
+    if (detail.kind === "document" && detail.document) {
+      const d = detail.document;
+      const indexed = d.status === "indexed";
+      detailBody.innerHTML = `
+        <div class="activity-detail-header">
+          <div>
+            <h2 class="activity-detail-title">${escapeHtml(d.filename)}</h2>
+            <p class="activity-detail-sub">${d.page_count || 0} pages • ${d.chunk_count || 0} chunks • ${formatBytes(d.file_size_bytes)} • Uploaded ${formatDateTime(d.uploaded_at)}</p>
+          </div>
+          ${statusBadgeHtml(d.status)}
+        </div>
+        ${
+          indexed
+            ? `<div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="act-doc-summary">Open AI Summary</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="act-doc-chat">Open Chat</button>
+                <button type="button" class="btn btn-primary btn-sm" id="act-doc-quiz">Take Quiz</button>
+              </div>`
+            : `<p class="activity-detail-sub">Status: ${escapeHtml(d.status_message || d.status)}</p>`
+        }
+      `;
+      detailBody.querySelector("#act-doc-summary")?.addEventListener("click", () => {
+        state.activeDocId = d.document_id;
+        switchView("summary");
+      });
+      detailBody.querySelector("#act-doc-chat")?.addEventListener("click", () => {
+        state.activeDocId = d.document_id;
+        switchView("chat");
+      });
+      detailBody.querySelector("#act-doc-quiz")?.addEventListener("click", () => {
+        state.activeDocId = d.document_id;
+        switchView("quiz");
+      });
+    }
+  } catch (err) {
+    detailBody.innerHTML = `
+      <div class="empty-state">
+        <h3>Unable to open activity</h3>
+        <p>${escapeHtml(err.message || "Please return to Learning Activity and try again.")}</p>
+        <button type="button" class="btn btn-secondary btn-sm" id="activity-err-back-btn">Back to Learning Activity</button>
+      </div>
+    `;
+    detailBody.querySelector("#activity-err-back-btn")?.addEventListener("click", () => goBackToLearningActivity());
   }
 }
 
@@ -308,7 +760,7 @@ function syncWorkspaceSelectors() {
   if (!state.activeDocId && indexedDocs.length) {
     state.activeDocId = indexedDocs[0].document_id;
   }
-  ["summary-doc-select", "chat-doc-select", "concepts-doc-select", "quiz-doc-select"].forEach((id) => {
+  ["summary-doc-select", "chat-doc-select", "quiz-doc-select"].forEach((id) => {
     const sel = document.getElementById(id);
     if (!sel) return;
     if (!indexedDocs.length) {
@@ -330,6 +782,7 @@ async function refreshOverview() {
     state.user = data.user;
     state.documents = data.documents || [];
     state.recentActivity = data.recent_activity || [];
+    state.learningActivities = data.recent_activity || [];
     state.stats = data.stats;
 
     renderUserIdentity();
@@ -407,6 +860,96 @@ async function handleDeleteDocument(documentId) {
   }
 }
 
+let chatBubbleFadeTimer = null;
+let chatBubbleHideTimer = null;
+
+function clearChatBubbleTimers() {
+  if (chatBubbleFadeTimer) {
+    clearTimeout(chatBubbleFadeTimer);
+    chatBubbleFadeTimer = null;
+  }
+  if (chatBubbleHideTimer) {
+    clearTimeout(chatBubbleHideTimer);
+    chatBubbleHideTimer = null;
+  }
+}
+
+function setChatMascotState(nextState, statusLabel = null) {
+  const companion = document.getElementById("chat-mascot-companion");
+  const statusText = document.getElementById("chat-mascot-status-text");
+  const bubble = document.getElementById("chat-answer-bubble");
+  if (!companion) return;
+
+  clearChatBubbleTimers();
+  companion.setAttribute("data-mascot-state", nextState);
+
+  if (statusText) {
+    if (statusLabel) {
+      statusText.textContent = statusLabel;
+    } else if (nextState === "thinking") {
+      statusText.textContent = "Thinking...";
+    } else if (nextState === "ready") {
+      statusText.textContent = "Answer ready";
+    } else if (nextState === "error") {
+      statusText.textContent = "Request failed";
+    } else {
+      statusText.textContent = "Ready to help";
+    }
+  }
+
+  if (bubble) {
+    bubble.classList.remove("is-visible", "is-fading");
+    if (nextState === "ready") {
+      bubble.hidden = false;
+      requestAnimationFrame(() => {
+        bubble.classList.add("is-visible");
+      });
+      // Keep the message bubble visible briefly after API success, then fade out naturally
+      chatBubbleFadeTimer = setTimeout(() => {
+        bubble.classList.remove("is-visible");
+        bubble.classList.add("is-fading");
+        chatBubbleHideTimer = setTimeout(() => {
+          bubble.hidden = true;
+          bubble.classList.remove("is-fading");
+          if (companion.getAttribute("data-mascot-state") === "ready") {
+            companion.setAttribute("data-mascot-state", "idle");
+            if (statusText) statusText.textContent = "Ready to help";
+          }
+        }, 480);
+      }, 3600);
+    } else {
+      bubble.hidden = true;
+    }
+  }
+}
+
+async function loadSavedChatFeed(docId) {
+  const feed = document.getElementById("dashboard-chat-feed");
+  if (!feed) return;
+  setChatMascotState("idle");
+  if (!docId) {
+    feed.innerHTML = "";
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/dashboard/chat/${encodeURIComponent(docId)}/history`);
+    const msgs = res.messages || [];
+    feed.innerHTML = msgs
+      .map((m) => {
+        if (m.role === "user") {
+          return `<div class="chat-msg chat-msg--user">${escapeHtml(m.content)}</div>`;
+        }
+        const pages = [...new Set((m.sources || []).map((s) => `Page ${s.page_number}`))];
+        const citeText = pages.length ? `\n\nSources: ${pages.join(", ")}` : "";
+        return `<div class="chat-msg chat-msg--assistant">${escapeHtml(m.content + citeText)}</div>`;
+      })
+      .join("");
+    feed.scrollTop = feed.scrollHeight;
+  } catch {
+    feed.innerHTML = "";
+  }
+}
+
 function initWorkspaceTools() {
   // Summary tool
   document.getElementById("run-summary-btn")?.addEventListener("click", async () => {
@@ -429,64 +972,77 @@ function initWorkspaceTools() {
   });
 
   // Chat tool
+  document.getElementById("chat-doc-select")?.addEventListener("change", (e) => {
+    state.activeDocId = e.target.value;
+    loadSavedChatFeed(e.target.value);
+  });
+
   document.getElementById("dashboard-chat-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const docId = document.getElementById("chat-doc-select").value;
     const input = document.getElementById("dashboard-chat-input");
+    const submitBtn = document.getElementById("dashboard-chat-submit");
     const feed = document.getElementById("dashboard-chat-feed");
     const question = input.value.trim();
     if (!docId || !question) return;
 
     input.value = "";
     feed.innerHTML += `<div class="chat-msg chat-msg--user">${escapeHtml(question)}</div>`;
+
+    const thinkingNode = document.createElement("div");
+    thinkingNode.className = "chat-msg chat-msg--thinking";
+    thinkingNode.innerHTML =
+      '<span class="chat-violet-spinner" aria-hidden="true"></span><span>Finding relevant passages in your PDF...</span>';
+    feed.appendChild(thinkingNode);
     feed.scrollTop = feed.scrollHeight;
+
+    setChatMascotState("thinking");
+    if (submitBtn) submitBtn.disabled = true;
 
     try {
       const res = await apiFetch("/api/dashboard/chat", {
         method: "POST",
         body: JSON.stringify({ document_id: docId, question }),
       });
+      thinkingNode.remove();
       const pages = (res.sources || []).map((s) => `Page ${s.page_number}`);
       const citeText = pages.length ? `\n\nSources: ${[...new Set(pages)].join(", ")}` : "";
       feed.innerHTML += `<div class="chat-msg chat-msg--assistant">${escapeHtml(res.answer + citeText)}</div>`;
       feed.scrollTop = feed.scrollHeight;
+      setChatMascotState("ready");
       await refreshOverview();
     } catch (err) {
+      thinkingNode.remove();
       feed.innerHTML += `<div class="chat-msg chat-msg--assistant">Error: ${escapeHtml(err.message)}</div>`;
-    }
-  });
-
-  // Concepts tool
-  document.getElementById("run-concepts-btn")?.addEventListener("click", async () => {
-    const docId = document.getElementById("concepts-doc-select").value;
-    const out = document.getElementById("concepts-output");
-    if (!docId) return;
-    out.hidden = false;
-    out.textContent = "Extracting key concepts and definitions...";
-    try {
-      const res = await apiFetch("/api/dashboard/concepts", {
-        method: "POST",
-        body: JSON.stringify({ document_id: docId }),
-      });
-      const lines = [
-        `Topics: ${(res.important_topics || []).join(", ")}`,
-        "",
-        "Key Concepts:",
-        ...(res.key_concepts || []).map((c) => `- ${c.term} (Pages ${(c.pages || []).join(", ")}): ${c.definition}`),
-        "",
-        "Main Takeaways:",
-        ...(res.main_takeaways || []).map((t) => `- ${t}`),
-      ];
-      out.textContent = lines.join("\n");
-      await refreshOverview();
-    } catch (err) {
-      out.textContent = `Unable to extract concepts: ${err.message}`;
+      feed.scrollTop = feed.scrollHeight;
+      setChatMascotState("error", "Unable to answer");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }
 
+function restoreRouteFromLocation() {
+  const params = new URLSearchParams(window.location.search);
+  const rawView = params.get("view") || "dashboard";
+  const activityId = params.get("activity_id");
+  const targetView = VALID_VIEWS.has(rawView) ? rawView : "dashboard";
+
+  if (targetView === "activity" && activityId) {
+    openActivityDetail(activityId, { updateHistory: false });
+    return;
+  }
+  switchView(targetView, { updateHistory: false });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   await refreshOverview();
+
+  document.getElementById("activity-back-btn")?.addEventListener("click", () => goBackToLearningActivity());
+  document.getElementById("activity-type-filter")?.addEventListener("change", (e) => {
+    state.activityFilter = e.target.value;
+    renderFullActivityList();
+  });
 
   els.mobileTrigger?.addEventListener("click", () => setMobileSidebar(true));
   els.sidebarClose?.addEventListener("click", () => setMobileSidebar(false));
@@ -539,4 +1095,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   initWorkspaceTools();
   quizController = initQuizModule({ onActivityUpdate: refreshOverview });
+
+  window.addEventListener("popstate", () => {
+    restoreRouteFromLocation();
+  });
+  restoreRouteFromLocation();
 });

@@ -233,9 +233,10 @@ async def replace_document(
     store = get_session_store()
     vector_store = get_vector_store()
 
-    # Clear old vectors & chat history before indexing replacement PDF.
+    # Clear old vectors, summaries, & chat history before indexing replacement PDF.
     vector_store.delete_document_chunks(session_id, document_id)
     store.clear_chat_history(session_id, document_id)
+    store.clear_summaries(session_id, document_id)
     pdf_path = store.save_pdf_bytes(session_id, document_id, content)
 
     reset_doc = DocumentMetadata(

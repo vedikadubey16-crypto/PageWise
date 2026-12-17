@@ -24,10 +24,20 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     app_env: str = Field(default="development", validation_alias="APP_ENV")
 
-    # LLM configuration
+    # LLM configuration (Groq)
+    llm_provider: str = Field(default="groq", validation_alias="LLM_PROVIDER")
     groq_api_key: str = Field(default="", validation_alias="GROQ_API_KEY")
-    groq_model: str = Field(default="llama-3.3-70b-versatile", validation_alias="GROQ_MODEL")
+    groq_model: str = Field(default="openai/gpt-oss-120b", validation_alias="GROQ_MODEL")
     llm_temperature: float = Field(default=0.2, validation_alias="LLM_TEMPERATURE")
+    llm_request_timeout_seconds: float = Field(
+        default=90.0, ge=5.0, le=300.0, validation_alias="LLM_REQUEST_TIMEOUT_SECONDS"
+    )
+    llm_max_retries: int = Field(
+        default=3, ge=0, le=6, validation_alias="LLM_MAX_RETRIES"
+    )
+    llm_retry_base_delay_seconds: float = Field(
+        default=1.5, ge=0.0, le=30.0, validation_alias="LLM_RETRY_BASE_DELAY_SECONDS"
+    )
 
     # Embedding & Vector DB configuration
     embedding_model: str = Field(default="all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
@@ -41,6 +51,9 @@ class Settings(BaseSettings):
     chunk_overlap: int = Field(default=200, validation_alias="CHUNK_OVERLAP")
     retrieval_top_k: int = Field(default=5, validation_alias="RETRIEVAL_TOP_K")
     summary_batch_size: int = Field(default=6, validation_alias="SUMMARY_BATCH_SIZE")
+    summary_max_batch_chars: int = Field(
+        default=4500, ge=1000, le=20000, validation_alias="SUMMARY_MAX_BATCH_CHARS"
+    )
     max_upload_size_mb: int = Field(default=50, validation_alias="MAX_UPLOAD_SIZE_MB")
 
     # Server & storage
@@ -81,9 +94,20 @@ class Settings(BaseSettings):
         return path if path.is_absolute() else PROJECT_ROOT / path
 
     @property
+    def active_llm_provider(self) -> str:
+        return (self.llm_provider or "groq").strip().lower()
+
+    @property
     def is_groq_configured(self) -> bool:
+        if self.active_llm_provider != "groq":
+            return False
         key = (self.groq_api_key or "").strip()
-        return bool(key)
+        if not key:
+            return False
+        return key.lower() not in {
+            "your_groq_api_key_here",
+            "your_api_key_here",
+        }
 
     @property
     def is_production(self) -> bool:

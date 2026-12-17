@@ -12,8 +12,8 @@
     />
     <link rel="stylesheet" href="/landing/assets/css/tokens.css" />
     <link rel="stylesheet" href="/landing/assets/css/base.css" />
-    <link rel="stylesheet" href="/app-ui/assets/css/dashboard.css" />
-    <link rel="stylesheet" href="/app-ui/assets/css/quiz.css" />
+    <link rel="stylesheet" href="/app-ui/assets/css/dashboard.css?v=20261217e" />
+    <link rel="stylesheet" href="/app-ui/assets/css/quiz.css?v=20261217" />
   </head>
   <body>
     <div class="dash-shell">
@@ -72,14 +72,6 @@
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
               <span>Chat with PDF</span>
-            </button>
-            <button type="button" class="dash-nav-btn" data-dash-view="concepts">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M9 18h6" />
-                <path d="M10 22h4" />
-                <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-              </svg>
-              <span>Key Concepts</span>
             </button>
             <button type="button" class="dash-nav-btn" data-dash-view="quiz">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -206,13 +198,30 @@
               </button>
             </div>
 
-            <!-- A. Learning Banner -->
-            <div class="learning-banner">
-              <div>
-                <h2>Your next learning session starts here.</h2>
-                <p>Upload a PDF and let PageWise help you understand, explore and remember.</p>
+            <!-- A. Learning Banner + PageWise Mascot Companion -->
+            <div class="dash-hero-strip">
+              <div class="learning-banner">
+                <div>
+                  <h2>Your next learning session starts here.</h2>
+                  <p>Upload a PDF and let PageWise help you understand, explore and remember.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" data-trigger-upload>Add Document</button>
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" data-trigger-upload>Add Document</button>
+
+              <div class="dash-mascot-stage" aria-label="PageWise mascot greeting: Hi! Ready to learn something new today?">
+                <picture class="dash-mascot-picture">
+                  <source srcset="/app-ui/assets/images/pagewise-mascot.webp?v=20261217b" type="image/webp" />
+                  <img
+                    src="/app-ui/assets/images/pagewise-mascot.gif?v=20261217b"
+                    alt="PageWise mascot waving and smiling with speech bubble: Hi! Ready to learn something new today?"
+                    width="512"
+                    height="341"
+                    class="dash-mascot-img"
+                    decoding="async"
+                    fetchpriority="high"
+                  />
+                </picture>
+              </div>
             </div>
 
             <!-- B. Main AI Features -->
@@ -244,21 +253,6 @@
                   <p class="ai-card-desc">Ask questions and get answers from your documents.</p>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" data-open-feature="chat">Open Chat</button>
-              </article>
-
-              <article class="ai-feature-card">
-                <div>
-                  <div class="ai-card-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M9 18h6" />
-                      <path d="M10 22h4" />
-                      <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-                    </svg>
-                  </div>
-                  <h3 class="ai-card-title">Key Concepts</h3>
-                  <p class="ai-card-desc">Discover important topics and key takeaways.</p>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm" data-open-feature="concepts">Explore Concepts</button>
               </article>
             </div>
 
@@ -344,35 +338,114 @@
               <div style="margin-bottom:14px;">
                 <select id="chat-doc-select" class="filter-select" style="min-width:240px;" aria-label="Choose document for chat"></select>
               </div>
-              <div id="dashboard-chat-feed" class="chat-history-feed"></div>
-              <form id="dashboard-chat-form" style="display:flex; gap:10px;">
-                <input
-                  type="text"
-                  id="dashboard-chat-input"
-                  class="dash-search-input"
-                  style="padding-left:12px;"
-                  placeholder="Ask a question about your PDF..."
-                  required
-                />
-                <button type="submit" class="btn btn-primary btn-sm">Ask</button>
-              </form>
-            </div>
-          </section>
+              <div class="chat-workspace-layout">
+                <div class="chat-main-column">
+                  <div id="dashboard-chat-feed" class="chat-history-feed"></div>
+                  <form id="dashboard-chat-form" style="display:flex; gap:10px;">
+                    <input
+                      type="text"
+                      id="dashboard-chat-input"
+                      class="dash-search-input"
+                      style="padding-left:12px;"
+                      placeholder="Ask a question about your PDF..."
+                      required
+                    />
+                    <button type="submit" class="btn btn-primary btn-sm" id="dashboard-chat-submit">Ask</button>
+                  </form>
+                </div>
 
-          <!-- Key Concepts View -->
-          <section data-view-panel="concepts" hidden>
-            <div class="welcome-row">
-              <div>
-                <h1 class="welcome-title">Key Concepts</h1>
-                <p class="welcome-subtitle">Extract topics, terminology, definitions, and takeaways.</p>
+                <aside class="chat-mascot-companion" id="chat-mascot-companion" data-mascot-state="idle" aria-live="polite">
+                  <div class="chat-mascot-stage">
+                    <div class="chat-mascot-halo" aria-hidden="true"></div>
+
+                    <!-- Slowly appearing & disappearing violet question marks during thinking -->
+                    <div class="chat-mascot-qmarks" aria-hidden="true">
+                      <span class="chat-qmark chat-qmark--1">?</span>
+                      <span class="chat-qmark chat-qmark--2">?</span>
+                      <span class="chat-qmark chat-qmark--3">?</span>
+                    </div>
+
+                    <!-- Answer-ready rounded purple chat bubble (hidden until real API success) -->
+                    <div class="chat-answer-bubble" id="chat-answer-bubble" hidden>Hey! Got your answer! 💜</div>
+
+                    <div class="chat-mascot-figure">
+                      <img
+                        src="/app-ui/assets/images/mascot-chat-calm.webp?v=20261217d"
+                        alt="PageWise study assistant"
+                        width="310"
+                        height="341"
+                        class="chat-mascot-layer chat-mascot-layer--calm"
+                        decoding="async"
+                      />
+                      <img
+                        src="/app-ui/assets/images/mascot-chat-think-up.webp?v=20261217d"
+                        alt=""
+                        width="310"
+                        height="341"
+                        class="chat-mascot-layer chat-mascot-layer--think-up"
+                        aria-hidden="true"
+                        decoding="async"
+                      />
+                      <img
+                        src="/app-ui/assets/images/mascot-chat-blink.webp?v=20261217d"
+                        alt=""
+                        width="310"
+                        height="341"
+                        class="chat-mascot-layer chat-mascot-layer--blink"
+                        aria-hidden="true"
+                        decoding="async"
+                      />
+                      <img
+                        src="/app-ui/assets/images/mascot-chat-finger.webp?v=20261217d"
+                        alt=""
+                        width="310"
+                        height="341"
+                        class="chat-mascot-layer chat-mascot-layer--finger"
+                        aria-hidden="true"
+                        decoding="async"
+                      />
+                      <img
+                        src="/app-ui/assets/images/mascot-chat-happy.webp?v=20261217d"
+                        alt=""
+                        width="310"
+                        height="341"
+                        class="chat-mascot-layer chat-mascot-layer--happy"
+                        aria-hidden="true"
+                        decoding="async"
+                      />
+                    </div>
+
+                    <!-- Light bulb (OFF during idle/thinking, glowing warm gold + lavender halo on answer ready) -->
+                    <div class="chat-mascot-bulb-wrap" aria-hidden="true">
+                      <div class="chat-bulb-halo"></div>
+                      <svg class="chat-bulb-svg" width="26" height="26" viewBox="0 0 32 32" fill="none">
+                        <circle cx="16" cy="13" r="8.5" class="chat-bulb-glass" />
+                        <path
+                          d="M12.5 20.5h7M13.5 23.5h5M16 7.5v2.2M10.8 9.7l1.5 1.5M21.2 9.7l-1.5 1.5"
+                          stroke="#7C3AED"
+                          stroke-width="1.6"
+                          stroke-linecap="round"
+                        />
+                        <path
+                          d="M16 4.5a8.5 8.5 0 0 0-5.1 15.3c.7.5 1.1 1.3 1.3 2.2h7.6c.2-.9.6-1.7 1.3-2.2A8.5 8.5 0 0 0 16 4.5Z"
+                          stroke="#6D28D9"
+                          stroke-width="1.7"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                      <span class="chat-sparkle chat-sparkle--gold-1"></span>
+                      <span class="chat-sparkle chat-sparkle--violet-1"></span>
+                      <span class="chat-sparkle chat-sparkle--gold-2"></span>
+                      <span class="chat-sparkle chat-sparkle--violet-2"></span>
+                    </div>
+                  </div>
+
+                  <div class="chat-mascot-status" id="chat-mascot-status">
+                    <span class="chat-violet-spinner" id="chat-mascot-spinner" aria-hidden="true"></span>
+                    <span class="chat-mascot-status-text" id="chat-mascot-status-text">Ready to help</span>
+                  </div>
+                </aside>
               </div>
-            </div>
-            <div class="dash-card">
-              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-                <select id="concepts-doc-select" class="filter-select" style="min-width:240px;" aria-label="Choose document for concepts"></select>
-                <button type="button" class="btn btn-primary btn-sm" id="run-concepts-btn">Extract Key Concepts</button>
-              </div>
-              <div id="concepts-output" class="workspace-output-box" hidden></div>
             </div>
           </section>
 
@@ -501,11 +574,29 @@
             <div class="welcome-row">
               <div>
                 <h1 class="welcome-title">Learning Activity</h1>
-                <p class="welcome-subtitle">Chronological log of your uploads, summaries, and Q&amp;A queries.</p>
+                <p class="welcome-subtitle">Reopen your previously completed quizzes, PDF summaries, and Q&amp;A conversations.</p>
               </div>
+              <select id="activity-type-filter" class="filter-select" aria-label="Filter activities by type">
+                <option value="all">All Activities</option>
+                <option value="Quiz">Quizzes</option>
+                <option value="PDF Summary">PDF Summaries</option>
+                <option value="Chat / Q&amp;A">Chat / Q&amp;A</option>
+                <option value="Uploaded PDF">Uploads</option>
+              </select>
             </div>
-            <div class="dash-card">
+
+            <div class="dash-card" id="activity-list-card">
               <div id="full-activity-list" class="activity-list"></div>
+            </div>
+
+            <div class="dash-card" id="activity-detail-card" hidden>
+              <div class="activity-detail-topbar">
+                <button type="button" class="btn btn-secondary btn-sm" id="activity-back-btn">
+                  &larr; Back to Learning Activity
+                </button>
+                <div class="activity-detail-badges" id="activity-detail-badges"></div>
+              </div>
+              <div id="activity-detail-body"></div>
             </div>
           </section>
 
@@ -526,6 +617,6 @@
       </div>
     </div>
 
-    <script type="module" src="/app-ui/assets/js/dashboard.js"></script>
+    <script type="module" src="/app-ui/assets/js/dashboard.js?v=20261217f"></script>
   </body>
 </html>

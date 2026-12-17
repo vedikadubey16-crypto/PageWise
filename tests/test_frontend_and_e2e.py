@@ -13,7 +13,6 @@ def test_frontend_modules_import_cleanly():
     import frontend.api_client  # noqa: F401
     import frontend.app  # noqa: F401
     import frontend.components.chat_view  # noqa: F401
-    import frontend.components.concepts_view  # noqa: F401
     import frontend.components.dashboard  # noqa: F401
     import frontend.components.documents  # noqa: F401
     import frontend.components.settings_view  # noqa: F401
@@ -34,8 +33,9 @@ def test_streamlit_app_renders_dashboard_and_nav_with_mocked_client(
                 "status": "ok",
                 "app_name": "PageWise API",
                 "version": "1.0.0",
+                "llm_provider": "groq",
                 "groq_configured": True,
-                "groq_model": "llama-3.3-70b-versatile",
+                "groq_model": "openai/gpt-oss-120b",
                 "embedding_model": "all-MiniLM-L6-v2",
                 "chunk_size": 1000,
                 "chunk_overlap": 200,
@@ -67,7 +67,8 @@ def test_streamlit_app_renders_dashboard_and_nav_with_mocked_client(
     assert not at.exception
 
     # Switch through sidebar radio pages to ensure no Streamlit key/widget errors occur.
-    for page_name in ["My Documents", "Summary", "Chat with PDF", "Key Concepts", "Settings", "Dashboard"]:
+    assert "Key Concepts" not in list(at.sidebar.radio[0].options)
+    for page_name in ["My Documents", "Summary", "Chat with PDF", "Settings", "Dashboard"]:
         at.sidebar.radio[0].set_value(page_name).run()
         assert not at.exception
 

@@ -23,6 +23,7 @@ def health_check() -> HealthResponse:
         status="ok",
         app_name=settings.app_name,
         version=settings.app_version,
+        llm_provider=settings.active_llm_provider,
         groq_configured=settings.is_groq_configured,
         groq_model=settings.groq_model,
         embedding_model=settings.embedding_model,

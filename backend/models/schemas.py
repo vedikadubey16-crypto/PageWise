@@ -173,6 +173,7 @@ class HealthResponse(BaseModel):
     status: str
     app_name: str
     version: str
+    llm_provider: str = "groq"
     groq_configured: bool
     groq_model: str
     embedding_model: str

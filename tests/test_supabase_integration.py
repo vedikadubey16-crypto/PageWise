@@ -418,7 +418,8 @@ def test_full_end_to_end_supabase_persistence_across_auth_docs_chat_summary_and_
         assert ov["stats"]["summaries_generated"] == 1
         assert ov["stats"]["questions_asked"] == 1
         assert ov["stats"]["concepts_extracted"] == 1
-        assert len(ov["recent_activity"]) >= 6
+        assert len(fake_sb.tables["user_activities"]) >= 6
+        assert len(ov["recent_activity"]) == 4
 
         an = client.get("/api/quiz/analytics").json()
         assert an["total_quizzes_taken"] == 1

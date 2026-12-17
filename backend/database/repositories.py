@@ -422,6 +422,17 @@ class SupabaseDocumentRepository:
         )
         return list(resp.data or [])
 
+    def clear_summaries(self, session_id: str, document_id: str) -> None:
+        _run_query(
+            "clear_summaries",
+            lambda: self._sb()
+            .table("document_summaries")
+            .delete()
+            .eq("session_id", session_id)
+            .eq("document_id", document_id)
+            .execute(),
+        )
+
 
 class SupabaseQuizRepository:
     """Persistence adapter for quizzes, quiz_questions, quiz_attempts, and learning_analytics."""

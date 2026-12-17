@@ -13,7 +13,6 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from frontend.api_client import BackendAPIError, PageWiseAPIClient
 from frontend.components.chat_view import render_chat_view
-from frontend.components.concepts_view import render_concepts_view
 from frontend.components.dashboard import render_dashboard
 from frontend.components.documents import render_documents_view
 from frontend.components.settings_view import render_settings_view
@@ -36,8 +35,6 @@ def _init_session_state() -> None:
         st.session_state["nav_radio"] = "Dashboard"
     if "summary_cache" not in st.session_state:
         st.session_state["summary_cache"] = {}
-    if "concepts_cache" not in st.session_state:
-        st.session_state["concepts_cache"] = {}
 
 
 def main() -> None:
@@ -81,8 +78,6 @@ def main() -> None:
         render_summary_view(client=client, active_doc=active_doc)
     elif selected_page == "Chat with PDF":
         render_chat_view(client=client, active_doc=active_doc)
-    elif selected_page == "Key Concepts":
-        render_concepts_view(client=client, active_doc=active_doc)
     elif selected_page == "Settings":
         render_settings_view(health=health)
 

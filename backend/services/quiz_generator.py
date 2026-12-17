@@ -1,6 +1,8 @@
 """PDF-grounded quiz generation using existing VectorStore chunks and Groq LLM config."""
 
+from contextlib import contextmanager
 import re
+import threading
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -36,7 +38,31 @@ class InsufficientContentError(QuizGenerationError):
 
 
 class QuizRateLimitError(QuizGenerationError):
-    """Raised when Groq API returns a 429 rate-limit error."""
+    """Raised when Groq API returns a 429 rate-limit or TPM/daily quota error."""
+
+
+class QuizInProgressError(QuizGenerationError):
+    """Raised when duplicate concurrent quiz generation is requested for the same document."""
+
+
+_ACTIVE_QUIZ_LOCK = threading.Lock()
+_ACTIVE_QUIZ_JOBS: set[tuple[str, str, str, str]] = set()
+
+
+@contextmanager
+def _claim_quiz_job(user_id: str, document_id: str, mode: str, topic: str):
+    key = (user_id, document_id, mode, topic.lower())
+    with _ACTIVE_QUIZ_LOCK:
+        if key in _ACTIVE_QUIZ_JOBS:
+            raise QuizInProgressError(
+                "Quiz generation is already in progress for this document. Please wait for it to finish."
+            )
+        _ACTIVE_QUIZ_JOBS.add(key)
+    try:
+        yield
+    finally:
+        with _ACTIVE_QUIZ_LOCK:
+            _ACTIVE_QUIZ_JOBS.discard(key)
 
 
 _TOPICS_SYSTEM_PROMPT = """You are PageWise, an educational assessment assistant.
@@ -125,9 +151,9 @@ def _invoke_with_rate_limit_check(llm: Any, messages: list[Any]) -> str:
         raise
     except LLMInvocationError as exc:
         msg = str(exc).lower()
-        if "429" in msg or "rate limit" in msg or "rate_limit" in msg:
+        if "429" in msg or "rate limit" in msg or "rate_limit" in msg or "resource_exhausted" in msg or "quota" in msg or "tpm" in msg:
             raise QuizRateLimitError(
-                "Groq rate limit reached (429). Please wait a moment and try again."
+                "Groq rate limit or quota reached (429). Please wait a moment and try again."
             ) from exc
         raise QuizGenerationError(str(exc)) from exc
 
@@ -278,6 +304,33 @@ class QuizGeneratorService:
         question_count: Optional[int] = None,
     ) -> QuizRecord:
         """Generate a validated, PDF-grounded quiz and return a QuizRecord."""
+        clean_topic = (selected_topic or "").strip() or None
+        if mode == QuizMode.TOPIC_WISE and not clean_topic:
+            raise QuizGenerationError(
+                "Please select or enter a topic from the PDF for Topic-Wise Quiz."
+            )
+
+        with _claim_quiz_job(user_id, document.document_id, mode.value, clean_topic or ""):
+            return self._generate_quiz_locked(
+                user_id=user_id,
+                document=document,
+                mode=mode,
+                difficulty=difficulty,
+                question_format=question_format,
+                selected_topic=clean_topic,
+                question_count=question_count,
+            )
+
+    def _generate_quiz_locked(
+        self,
+        user_id: str,
+        document: DocumentMetadata,
+        mode: QuizMode,
+        difficulty: QuizDifficulty,
+        question_format: QuestionFormat,
+        selected_topic: Optional[str],
+        question_count: Optional[int],
+    ) -> QuizRecord:
         chunks = self._get_vector_store().get_document_chunks(
             document.session_id, document.document_id
         )
@@ -285,7 +338,7 @@ class QuizGeneratorService:
             raise QuizNoTextError("No extracted text is available for this PDF.")
 
         target_count = self._resolve_target_count(mode, question_count)
-        clean_topic = (selected_topic or "").strip() or None
+        clean_topic = selected_topic
 
         if mode == QuizMode.TOPIC_WISE:
             if not clean_topic:
