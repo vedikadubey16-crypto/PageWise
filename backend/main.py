@@ -2,7 +2,9 @@
 
 from contextlib import asynccontextmanager
 import logging
+import os
 from pathlib import Path
+import tempfile
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, status
@@ -11,6 +13,12 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    _hf_cache = str(Path(tempfile.gettempdir()) / "pagewise" / "hf_cache")
+    os.environ.setdefault("HF_HOME", _hf_cache)
+    os.environ.setdefault("TRANSFORMERS_CACHE", _hf_cache)
+    os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", _hf_cache)
 
 from backend.config import PROJECT_ROOT, get_settings
 from backend.database.supabase_client import (
@@ -95,8 +103,8 @@ def create_app() -> FastAPI:
         app.mount("/landing/assets", StaticFiles(directory=str(landing_assets)), name="landing-assets")
 
     app_ui_assets = PROJECT_ROOT / "app_ui" / "assets"
-    app_ui_assets.mkdir(parents=True, exist_ok=True)
-    app.mount("/app-ui/assets", StaticFiles(directory=str(app_ui_assets)), name="app-ui-assets")
+    if app_ui_assets.exists():
+        app.mount("/app-ui/assets", StaticFiles(directory=str(app_ui_assets)), name="app-ui-assets")
 
     return app
 

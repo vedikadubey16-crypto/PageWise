@@ -15,6 +15,7 @@ from fastapi import (
     status,
 )
 
+from backend.config import get_settings
 from backend.dependencies import get_owned_document, require_authenticated_user
 from backend.models.auth_schemas import (
     ActivityDetailResponse,
@@ -506,7 +507,7 @@ async def dashboard_upload_document(
         detail=f"{len(content) // 1024 or 1} KB",
     )
 
-    if process_async:
+    if process_async and not get_settings().is_vercel:
         background_tasks.add_task(
             process_document_pipeline,
             session_id,

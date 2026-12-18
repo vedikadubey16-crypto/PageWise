@@ -1,7 +1,9 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
+import tempfile
 
 from dotenv import load_dotenv
 from pydantic import Field
@@ -84,14 +86,26 @@ class Settings(BaseSettings):
     google_client_id: str = Field(default="", validation_alias="GOOGLE_CLIENT_ID")
 
     @property
+    def is_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+    @property
     def resolved_data_dir(self) -> Path:
         path = Path(self.data_dir)
-        return path if path.is_absolute() else PROJECT_ROOT / path
+        if path.is_absolute():
+            return path
+        if self.is_vercel:
+            return Path(tempfile.gettempdir()) / "pagewise" / path
+        return PROJECT_ROOT / path
 
     @property
     def resolved_chroma_dir(self) -> Path:
         path = Path(self.chroma_persist_dir)
-        return path if path.is_absolute() else PROJECT_ROOT / path
+        if path.is_absolute():
+            return path
+        if self.is_vercel:
+            return Path(tempfile.gettempdir()) / "pagewise" / path
+        return PROJECT_ROOT / path
 
     @property
     def active_llm_provider(self) -> str:

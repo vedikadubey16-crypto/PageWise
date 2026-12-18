@@ -176,7 +176,7 @@ async def upload_document(
     )
     store.upsert_document(initial_doc)
 
-    if process_async:
+    if process_async and not get_settings().is_vercel:
         background_tasks.add_task(
             process_document_pipeline,
             session_id,
@@ -249,7 +249,7 @@ async def replace_document(
     )
     store.upsert_document(reset_doc)
 
-    if process_async:
+    if process_async and not get_settings().is_vercel:
         background_tasks.add_task(
             process_document_pipeline,
             session_id,

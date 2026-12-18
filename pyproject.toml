@@ -1,2 +1,31 @@
+[project]
+name = "pagewise"
+version = "1.0.0"
+description = "PageWise - AI-Powered PDF Learning and Document Assistant"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "pydantic>=2.9.0",
+  "pydantic-settings>=2.6.0",
+  "python-dotenv>=1.0.1",
+  "python-multipart>=0.0.12",
+  "requests>=2.32.3",
+  "httpx>=0.27.2",
+  "pymupdf>=1.24.10",
+  "langchain>=0.3.7",
+  "langchain-text-splitters>=0.3.2",
+  "langchain-groq>=0.2.1",
+  "sentence-transformers>=3.3.1",
+  "chromadb>=0.5.20",
+  "supabase==2.34.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.3",
+  "streamlit>=1.40.0",
+]
+
 [tool.vercel]
 entrypoint = "backend.main:app"
