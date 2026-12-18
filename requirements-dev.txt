@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8.3.3
+streamlit>=1.40.0
+requests>=2.32.3

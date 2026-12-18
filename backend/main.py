@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 import logging
 import os
 from pathlib import Path
-import tempfile
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, status
@@ -15,10 +14,7 @@ from fastapi.staticfiles import StaticFiles
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
-    _hf_cache = str(Path(tempfile.gettempdir()) / "pagewise" / "hf_cache")
-    os.environ.setdefault("HF_HOME", _hf_cache)
-    os.environ.setdefault("TRANSFORMERS_CACHE", _hf_cache)
-    os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", _hf_cache)
+    os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
 
 from backend.config import PROJECT_ROOT, get_settings
 from backend.database.supabase_client import (
@@ -28,6 +24,10 @@ from backend.database.supabase_client import (
     has_any_supabase_config,
     is_supabase_ready,
     reset_supabase_client,
+)
+from backend.services.embedding_manager import (
+    EmbeddingAPIError,
+    EmbeddingConfigurationError,
 )
 from backend.routes.auth import router as auth_router
 from backend.routes.chat import router as chat_router
@@ -78,6 +78,20 @@ def create_app() -> FastAPI:
     async def _handle_supabase_unavailable(_request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(EmbeddingConfigurationError)
+    async def _handle_embedding_config(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(EmbeddingAPIError)
+    async def _handle_embedding_api(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_502_BAD_GATEWAY,
             content={"detail": str(exc)},
         )
 

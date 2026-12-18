@@ -31,7 +31,7 @@ class BaseRetriever(ABC):
 
 
 class VectorRetriever(BaseRetriever):
-    """Dense similarity retriever backed by SentenceTransformers and ChromaDB."""
+    """Dense similarity retriever backed by EmbeddingManager and ChromaDB."""
 
     def __init__(
         self,
