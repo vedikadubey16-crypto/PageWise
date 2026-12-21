@@ -115,6 +115,13 @@ def test_register_otp_rate_limit_login_and_dashboard_isolation(
         doc_id = up.json()["document_id"]
         assert up.json()["status"] == "indexed"
 
+        # Retry endpoint safely re-indexes without duplicating chunks
+        retry_up = client.post(
+            f"/api/dashboard/documents/{doc_id}/retry?process_async=false",
+        )
+        assert retry_up.status_code == 200, retry_up.text
+        assert retry_up.json()["status"] == "indexed"
+
         ov2 = client.get("/api/dashboard/overview").json()
         assert ov2["stats"]["documents_count"] == 1
         assert ov2["stats"]["total_pages"] == 3
@@ -413,3 +420,33 @@ def test_dashboard_ui_removed_key_concepts_and_reopens_learning_activities(
         assert deleted_sum["available"] is False
         assert deleted_sum["kind"] == "unavailable"
         assert deleted_sum["message"]
+
+
+def test_forwarded_https_sets_secure_cookie(isolated_env, monkeypatch):
+    sent_otps = []
+    monkeypatch.setattr(
+        "backend.routes.auth.send_otp_email",
+        lambda email, otp, purpose="register": sent_otps.append((email, otp)) or "console_dev",
+    )
+    app = create_app()
+    with TestClient(app) as client:
+        client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Proxy User",
+                "email": "proxy@example.edu",
+                "password": "StrongPassword123!",
+                "confirm_password": "StrongPassword123!",
+            },
+        )
+        client.post(
+            "/api/auth/verify-otp",
+            json={"email": "proxy@example.edu", "otp": sent_otps[-1][1], "remember_me": False},
+        )
+        forwarded_login = client.post(
+            "/api/auth/login",
+            headers={"X-Forwarded-Proto": "https"},
+            json={"email": "proxy@example.edu", "password": "StrongPassword123!"},
+        )
+        assert forwarded_login.status_code == 200
+        assert "secure" in forwarded_login.headers.get("set-cookie", "").lower()

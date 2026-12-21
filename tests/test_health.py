@@ -20,3 +20,18 @@ def test_health_endpoint_does_not_leak_secrets(isolated_env):
     assert payload["groq_model"] == "openai/gpt-oss-120b"
     assert "groq_api_key" not in payload
     assert "test_groq_key_placeholder" not in str(payload)
+
+
+def test_settings_handles_blank_numeric_env_vars_and_auth_placeholders(monkeypatch):
+    from backend.config import Settings, get_settings
+
+    monkeypatch.setenv("SMTP_PORT", "")
+    monkeypatch.setenv("CHUNK_SIZE", "")
+    monkeypatch.setenv("AUTH_SECRET_KEY", "your_auth_secret_key")
+    get_settings.cache_clear()
+
+    s = Settings(_env_file=None)
+    assert s.smtp_port == 587
+    assert s.chunk_size == 1000
+    assert s.is_auth_secret_configured is False
+    get_settings.cache_clear()

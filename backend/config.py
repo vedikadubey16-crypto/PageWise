@@ -4,13 +4,51 @@ from functools import lru_cache
 import os
 from pathlib import Path
 import tempfile
+from typing import Any
 
 from dotenv import load_dotenv
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
+
+_AUTH_SECRET_PLACEHOLDERS = {
+    "",
+    "your_auth_secret_key",
+    "replace_with_a_long_random_secret_in_production",
+}
+
+_NUMERIC_ENV_KEYS = (
+    "llm_temperature",
+    "LLM_TEMPERATURE",
+    "llm_request_timeout_seconds",
+    "LLM_REQUEST_TIMEOUT_SECONDS",
+    "llm_max_retries",
+    "LLM_MAX_RETRIES",
+    "llm_retry_base_delay_seconds",
+    "LLM_RETRY_BASE_DELAY_SECONDS",
+    "chunk_size",
+    "CHUNK_SIZE",
+    "chunk_overlap",
+    "CHUNK_OVERLAP",
+    "retrieval_top_k",
+    "RETRIEVAL_TOP_K",
+    "summary_batch_size",
+    "SUMMARY_BATCH_SIZE",
+    "summary_max_batch_chars",
+    "SUMMARY_MAX_BATCH_CHARS",
+    "max_upload_size_mb",
+    "MAX_UPLOAD_SIZE_MB",
+    "backend_port",
+    "BACKEND_PORT",
+    "otp_expiry_minutes",
+    "OTP_EXPIRY_MINUTES",
+    "otp_resend_cooldown_seconds",
+    "OTP_RESEND_COOLDOWN_SECONDS",
+    "smtp_port",
+    "SMTP_PORT",
+)
 
 
 class Settings(BaseSettings):
@@ -21,6 +59,17 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _strip_blank_numeric_fields(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        cleaned = dict(values)
+        for key in _NUMERIC_ENV_KEYS:
+            if key in cleaned and isinstance(cleaned[key], str) and not cleaned[key].strip():
+                cleaned.pop(key)
+        return cleaned
 
     app_name: str = "PageWise API"
     app_version: str = "1.0.0"
@@ -88,6 +137,14 @@ class Settings(BaseSettings):
     @property
     def is_vercel(self) -> bool:
         return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+    @property
+    def is_render(self) -> bool:
+        return bool(os.environ.get("RENDER") or os.environ.get("RENDER_SERVICE_ID"))
+
+    @property
+    def is_auth_secret_configured(self) -> bool:
+        return (self.auth_secret_key or "").strip() not in _AUTH_SECRET_PLACEHOLDERS
 
     @property
     def resolved_data_dir(self) -> Path:

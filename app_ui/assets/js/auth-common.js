@@ -22,7 +22,11 @@ export async function apiFetch(url, options = {}) {
   }
 
   if (!response.ok) {
-    const detail = data && data.detail ? data.detail : `Request failed (${response.status}).`;
+    let fallbackDetail = `Request failed (${response.status}).`;
+    if ([502, 503, 504].includes(response.status) && !(data && data.detail)) {
+      fallbackDetail = `Server temporarily unavailable or restarted while processing (HTTP ${response.status}). Please retry in a moment.`;
+    }
+    const detail = data && data.detail ? data.detail : fallbackDetail;
     const err = new Error(detail);
     err.status = response.status;
     err.retryAfter = Number(response.headers.get("Retry-After") || 0);

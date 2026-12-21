@@ -145,9 +145,9 @@ class AuthStore:
         return resolve_supabase_repository(self._supabase_repo, SupabaseAuthRepository)
 
     def _get_signing_key(self) -> bytes:
-        configured = (get_settings().auth_secret_key or "").strip()
-        if configured and configured != "replace_with_a_long_random_secret_in_production":
-            return configured.encode("utf-8")
+        settings = get_settings()
+        if settings.is_auth_secret_configured:
+            return settings.auth_secret_key.strip().encode("utf-8")
         with self._lock:
             if self._secret_path.exists():
                 val = self._secret_path.read_text(encoding="utf-8").strip()

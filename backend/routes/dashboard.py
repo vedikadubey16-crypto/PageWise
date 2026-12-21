@@ -34,6 +34,7 @@ from backend.models.schemas import (
     ConceptsResponse,
     DeleteDocumentResponse,
     DocumentMetadata,
+    DocumentStatus,
     SummaryRequest,
     SummaryResponse,
 )
@@ -526,6 +527,48 @@ def dashboard_document_status(
     user: UserPublic = Depends(require_authenticated_user),
 ) -> DocumentMetadata:
     return get_owned_document(_user_session_id(user), document_id)
+
+
+@router.post("/documents/{document_id}/retry", response_model=DocumentMetadata)
+def dashboard_retry_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    process_async: bool = Query(default=True),
+    user: UserPublic = Depends(require_authenticated_user),
+) -> DocumentMetadata:
+    """Safely retry indexing for a failed or stalled PDF under the user's partition."""
+    session_id = _user_session_id(user)
+    existing = get_owned_document(session_id, document_id)
+    store = get_session_store()
+    pdf_path = store.pdf_path(session_id, document_id)
+    if not pdf_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Source PDF file is no longer available on disk (e.g. after an ephemeral server restart). Please delete and re-upload the PDF.",
+        )
+
+    get_vector_store().delete_document_chunks(session_id, document_id)
+    queued_doc = existing.model_copy(
+        update={
+            "status": DocumentStatus.PENDING,
+            "status_message": "Retrying extraction and indexing...",
+            "error_detail": None,
+            "processed_at": None,
+        }
+    )
+    store.upsert_document(queued_doc)
+
+    if process_async and not get_settings().is_vercel:
+        background_tasks.add_task(
+            process_document_pipeline,
+            session_id,
+            document_id,
+            pdf_path,
+            existing.filename,
+        )
+        return queued_doc
+
+    return process_document_pipeline(session_id, document_id, pdf_path, existing.filename)
 
 
 @router.delete("/documents/{document_id}", response_model=DeleteDocumentResponse)

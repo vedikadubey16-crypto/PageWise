@@ -43,6 +43,34 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     settings.resolved_data_dir.mkdir(parents=True, exist_ok=True)
     settings.resolved_chroma_dir.mkdir(parents=True, exist_ok=True)
+    logger.info(
+        "PageWise startup: env=%s production=%s render=%s data_dir=%s chroma_dir=%s embedding_model=%s groq_configured=%s smtp_configured=%s auth_secret_configured=%s",
+        settings.app_env,
+        settings.is_production,
+        settings.is_render,
+        settings.resolved_data_dir,
+        settings.resolved_chroma_dir,
+        settings.embedding_model,
+        settings.is_groq_configured,
+        settings.is_smtp_configured,
+        settings.is_auth_secret_configured,
+    )
+    if settings.is_render and (
+        not Path(settings.data_dir).is_absolute() or not Path(settings.chroma_persist_dir).is_absolute()
+    ):
+        logger.warning(
+            "Render ephemeral storage active (data_dir=%s, chroma_dir=%s). Mount a Render Persistent Disk and set absolute DATA_DIR and CHROMA_PERSIST_DIR so uploaded PDFs and ChromaDB vectors survive restarts.",
+            settings.resolved_data_dir,
+            settings.resolved_chroma_dir,
+        )
+    if settings.is_production and not settings.is_auth_secret_configured:
+        logger.warning(
+            "AUTH_SECRET_KEY is not configured in production; sessions may be invalidated across restarts."
+        )
+    if settings.is_production and not settings.is_smtp_configured:
+        logger.warning(
+            "SMTP is not configured in production; OTP email delivery will fail instead of using dev console mode."
+        )
     if has_any_supabase_config():
         ready = is_supabase_ready(force_refresh=True)
         sb_status = check_supabase_connection()

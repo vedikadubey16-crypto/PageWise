@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import gc
 import logging
 from pathlib import Path
+import threading
 from uuid import uuid4
 
 from fastapi import (
@@ -34,6 +35,7 @@ from backend.utils.text_utils import sanitize_filename
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 logger = logging.getLogger("pagewise.upload")
+_INDEXING_SEMAPHORE = threading.BoundedSemaphore(1)
 
 
 def _validate_pdf_upload(filename: str, content: bytes) -> str:
@@ -116,23 +118,26 @@ def process_document_pipeline(
         store.upsert_document(doc)
 
         embedder = get_embedding_manager()
-        logger.info(
-            "Generating embeddings: document_id=%s chunks=%d model=%s",
-            document_id,
-            len(extraction.chunks),
-            embedder.model_name,
-        )
-        embeddings = embedder.embed_documents([c.text for c in extraction.chunks])
-        if len(embeddings) != len(extraction.chunks):
-            raise RuntimeError(
-                f"Embedding count mismatch for document_id={document_id}: expected {len(extraction.chunks)}, got {len(embeddings)}."
-            )
-
         vector_store = get_vector_store()
-        stored_count = vector_store.upsert_chunks(extraction.chunks, embeddings)
-        verified_count = vector_store.count_document_chunks(session_id, document_id)
-        del embeddings
-        gc.collect()
+        with _INDEXING_SEMAPHORE:
+            logger.info(
+                "Generating embeddings: document_id=%s chunks=%d model=%s",
+                document_id,
+                len(extraction.chunks),
+                embedder.model_name,
+            )
+            embeddings = embedder.embed_documents([c.text for c in extraction.chunks])
+            if len(embeddings) != len(extraction.chunks):
+                raise RuntimeError(
+                    f"Embedding count mismatch for document_id={document_id}: expected {len(extraction.chunks)}, got {len(embeddings)}."
+                )
+
+            # Clear any partial/stale chunks for this document before idempotent upsert.
+            vector_store.delete_document_chunks(session_id, document_id)
+            stored_count = vector_store.upsert_chunks(extraction.chunks, embeddings)
+            verified_count = vector_store.count_document_chunks(session_id, document_id)
+            del embeddings
+            gc.collect()
 
         logger.info(
             "Indexing complete: document_id=%s session_id=%s collection=%s extracted_chars=%d chunk_count=%d stored_chunks=%d verified_chunks=%d",
@@ -308,6 +313,47 @@ async def replace_document(
         return reset_doc
 
     return process_document_pipeline(session_id, document_id, pdf_path, clean_name)
+
+
+@router.post("/{document_id}/retry", response_model=DocumentMetadata)
+def retry_document_indexing(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    process_async: bool = Query(default=True),
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Safely retry indexing for a failed or stalled PDF whose file still exists on disk."""
+    existing = get_owned_document(session_id, document_id)
+    store = get_session_store()
+    pdf_path = store.pdf_path(session_id, document_id)
+    if not pdf_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Source PDF file is no longer available on disk (e.g. after an ephemeral server restart). Please delete and re-upload the PDF.",
+        )
+
+    get_vector_store().delete_document_chunks(session_id, document_id)
+    queued_doc = existing.model_copy(
+        update={
+            "status": DocumentStatus.PENDING,
+            "status_message": "Retrying extraction and indexing...",
+            "error_detail": None,
+            "processed_at": None,
+        }
+    )
+    store.upsert_document(queued_doc)
+
+    if process_async and not get_settings().is_vercel:
+        background_tasks.add_task(
+            process_document_pipeline,
+            session_id,
+            document_id,
+            pdf_path,
+            existing.filename,
+        )
+        return queued_doc
+
+    return process_document_pipeline(session_id, document_id, pdf_path, existing.filename)
 
 
 @router.delete("/{document_id}", response_model=DeleteDocumentResponse)

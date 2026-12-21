@@ -26,8 +26,14 @@ def _configure_runtime_env() -> None:
     """Configure Hugging Face cache and low-overhead tokenizer/telemetry settings."""
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
-    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    settings = get_settings()
+    if settings.is_vercel:
         cache_dir = Path(tempfile.gettempdir()) / "pagewise" / "hf_cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("HF_HOME", str(cache_dir))
+        os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", str(cache_dir))
+    elif settings.is_render and not os.environ.get("HF_HOME") and Path(settings.data_dir).is_absolute():
+        cache_dir = settings.resolved_data_dir.parent / "hf_cache"
         cache_dir.mkdir(parents=True, exist_ok=True)
         os.environ.setdefault("HF_HOME", str(cache_dir))
         os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", str(cache_dir))

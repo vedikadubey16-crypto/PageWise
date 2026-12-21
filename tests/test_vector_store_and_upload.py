@@ -178,3 +178,50 @@ def test_pipeline_marks_failed_when_chromadb_verification_is_incomplete(isolated
     data = resp.json()
     assert data["status"] == "failed"
     assert "ChromaDB verification failed" in (data.get("error_detail") or "")
+
+
+def test_retry_document_indexing_clears_partial_chunks_and_recovers(isolated_env, monkeypatch):
+    pdf_bytes = _make_single_page_pdf(
+        "Retry recovery test document explaining cosine similarity and embeddings."
+    )
+    app = create_app()
+    headers = {"X-Session-ID": "user_retry_flow"}
+    original_count = get_vector_store().count_document_chunks
+
+    with TestClient(app) as client:
+        monkeypatch.setattr(
+            "backend.services.vector_store.VectorStore.count_document_chunks",
+            lambda self, _sid, _did: 0,
+        )
+        failed = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=headers,
+            files={"file": ("retry.pdf", pdf_bytes, "application/pdf")},
+        ).json()
+        assert failed["status"] == "failed"
+        doc_id = failed["document_id"]
+
+        # Restore real verification and retry without re-uploading
+        monkeypatch.setattr(
+            "backend.services.vector_store.VectorStore.count_document_chunks",
+            original_count.__func__,
+        )
+        retried = client.post(
+            f"/api/documents/{doc_id}/retry?process_async=false",
+            headers=headers,
+        )
+        assert retried.status_code == 200, retried.text
+        retried_doc = retried.json()
+        assert retried_doc["status"] == "indexed"
+        assert get_vector_store().count_document_chunks("user_retry_flow", doc_id) == retried_doc["chunk_count"]
+
+        # Missing PDF on ephemeral disk produces a clear 409 instead of crashing
+        from backend.services.session_store import get_session_store
+
+        get_session_store().delete_pdf_file("user_retry_flow", doc_id)
+        missing_pdf_retry = client.post(
+            f"/api/documents/{doc_id}/retry?process_async=false",
+            headers=headers,
+        )
+        assert missing_pdf_retry.status_code == 409
+        assert "no longer available on disk" in missing_pdf_retry.json()["detail"]

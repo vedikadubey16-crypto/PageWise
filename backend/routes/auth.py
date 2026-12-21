@@ -23,13 +23,15 @@ router = APIRouter(prefix="/api/auth", tags=["authentication"])
 def _set_auth_cookie(
     response: Response, request: Request, token: str, max_age: int
 ) -> None:
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    is_https = request.url.scheme == "https" or forwarded_proto == "https"
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         max_age=max_age,
         httponly=True,
         samesite="lax",
-        secure=request.url.scheme == "https",
+        secure=is_https,
         path="/",
     )
 

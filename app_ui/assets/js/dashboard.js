@@ -202,14 +202,24 @@ function filteredDocuments() {
   });
 }
 
+const STATUS_LABELS = {
+  pending: "Processing",
+  extracting: "Extracting text",
+  chunking: "Chunking",
+  embedding: "Generating embeddings",
+  indexed: "Indexed",
+  failed: "Failed",
+};
+
 function statusBadgeHtml(status) {
   if (status === "indexed") {
-    return '<span class="status-badge status-badge--indexed">Ready</span>';
+    return '<span class="status-badge status-badge--indexed">Indexed</span>';
   }
   if (status === "failed") {
     return '<span class="status-badge status-badge--failed">Failed</span>';
   }
-  return `<span class="status-badge status-badge--processing">${escapeHtml(status)}</span>`;
+  const label = STATUS_LABELS[status] || status;
+  return `<span class="status-badge status-badge--processing">${escapeHtml(label)}</span>`;
 }
 
 function renderDocumentLists() {
@@ -263,6 +273,11 @@ function renderDocumentLists() {
         </div>
         <div class="doc-row-actions">
           ${statusBadgeHtml(doc.status)}
+          ${
+            doc.status !== "indexed"
+              ? `<button type="button" class="btn btn-secondary btn-sm" data-retry-doc="${escapeHtml(doc.document_id)}">Retry</button>`
+              : ""
+          }
           <button type="button" class="btn btn-secondary btn-sm" data-open-doc="${escapeHtml(doc.document_id)}" ${
           doc.status === "indexed" ? "" : "disabled"
         }>Open</button>
@@ -278,6 +293,10 @@ function renderDocumentLists() {
         state.activeDocId = btn.getAttribute("data-open-doc");
         switchView("summary");
       });
+    });
+
+    container.querySelectorAll("[data-retry-doc]").forEach((btn) => {
+      btn.addEventListener("click", () => handleRetryDocument(btn.getAttribute("data-retry-doc")));
     });
 
     container.querySelectorAll("[data-delete-doc]").forEach((btn) => {
@@ -797,6 +816,59 @@ async function refreshOverview() {
   }
 }
 
+async function pollDocumentUntilDone(created, displayName) {
+  const pctMap = {
+    pending: "20%",
+    extracting: "40%",
+    chunking: "60%",
+    embedding: "85%",
+    indexed: "100%",
+  };
+
+  let current = created;
+  const pollStartedAt = Date.now();
+  const maxPollMs = 240000;
+  let consecutivePollErrors = 0;
+
+  while (!["indexed", "failed"].includes(current.status)) {
+    const fallbackLabel = STATUS_LABELS[current.status] || "Processing";
+    els.uploadStatusText.textContent =
+      current.status_message || `${fallbackLabel}: ${displayName}...`;
+    els.uploadFill.style.width = pctMap[current.status] || "35%";
+    if (Date.now() - pollStartedAt > maxPollMs) {
+      throw new Error(
+        `Indexing stalled at "${current.status_message || current.status}". Please retry or re-upload the PDF.`
+      );
+    }
+    const waitMs = consecutivePollErrors > 0 ? 2000 : 800;
+    await new Promise((r) => setTimeout(r, waitMs));
+    try {
+      current = await apiFetch(`/api/dashboard/documents/${created.document_id}/status`);
+      consecutivePollErrors = 0;
+    } catch (pollErr) {
+      consecutivePollErrors += 1;
+      const isTransientProxy = [502, 503, 504].includes(pollErr.status);
+      if (consecutivePollErrors >= (isTransientProxy ? 5 : 3)) {
+        throw pollErr;
+      }
+    }
+  }
+
+  if (current.status === "indexed") {
+    els.uploadFill.style.width = "100%";
+    els.uploadStatusText.textContent = `Indexed ${current.filename} (${current.page_count} pages, ${current.chunk_count} chunks).`;
+    state.activeDocId = current.document_id;
+    setTimeout(() => {
+      els.uploadCard.hidden = true;
+    }, 2500);
+  } else {
+    els.uploadStatusText.textContent = `Failed: ${current.error_detail || current.status_message || "Could not process PDF."}`;
+  }
+
+  await refreshOverview();
+  return current;
+}
+
 async function handlePdfUpload(file) {
   if (!file) return;
   const formData = new FormData();
@@ -811,56 +883,31 @@ async function handlePdfUpload(file) {
       method: "POST",
       body: formData,
     });
-
-    const pctMap = {
-      pending: "20%",
-      extracting: "45%",
-      chunking: "65%",
-      embedding: "85%",
-      indexed: "100%",
-    };
-
-    let current = created;
-    const pollStartedAt = Date.now();
-    const maxPollMs = 240000;
-    let consecutivePollErrors = 0;
-
-    while (!["indexed", "failed"].includes(current.status)) {
-      els.uploadStatusText.textContent = current.status_message || `Processing ${file.name}...`;
-      els.uploadFill.style.width = pctMap[current.status] || "35%";
-      if (Date.now() - pollStartedAt > maxPollMs) {
-        throw new Error(
-          `Indexing stalled after "${current.status_message || current.status}". Please delete and re-upload the PDF.`
-        );
-      }
-      await new Promise((r) => setTimeout(r, 800));
-      try {
-        current = await apiFetch(`/api/dashboard/documents/${created.document_id}/status`);
-        consecutivePollErrors = 0;
-      } catch (pollErr) {
-        consecutivePollErrors += 1;
-        if (consecutivePollErrors >= 3) {
-          throw pollErr;
-        }
-      }
-    }
-
-    if (current.status === "indexed") {
-      els.uploadFill.style.width = "100%";
-      els.uploadStatusText.textContent = `Indexed ${current.filename} (${current.page_count} pages, ${current.chunk_count} chunks).`;
-      state.activeDocId = current.document_id;
-      setTimeout(() => {
-        els.uploadCard.hidden = true;
-      }, 2500);
-    } else {
-      els.uploadStatusText.textContent = `Failed: ${current.error_detail || "Could not process PDF."}`;
-    }
-
-    await refreshOverview();
+    await pollDocumentUntilDone(created, file.name);
   } catch (err) {
     els.uploadStatusText.textContent = `Upload error: ${err.message}`;
   } finally {
     els.uploadInput.value = "";
+  }
+}
+
+async function handleRetryDocument(documentId) {
+  if (!documentId) return;
+  const existing = state.documents.find((d) => d.document_id === documentId);
+  const label = existing ? existing.filename : "PDF";
+
+  els.uploadCard.hidden = false;
+  els.uploadStatusText.textContent = `Retrying indexing for ${label}...`;
+  els.uploadFill.style.width = "20%";
+
+  try {
+    const queued = await apiFetch(
+      `/api/dashboard/documents/${encodeURIComponent(documentId)}/retry?process_async=true`,
+      { method: "POST" }
+    );
+    await pollDocumentUntilDone(queued, label);
+  } catch (err) {
+    els.uploadStatusText.textContent = `Retry error: ${err.message}`;
   }
 }
 
