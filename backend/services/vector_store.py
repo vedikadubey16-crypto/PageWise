@@ -1,6 +1,7 @@
 """ChromaDB vector store with strict session and document isolation."""
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import threading
 from typing import TYPE_CHECKING, Optional
@@ -11,6 +12,8 @@ from backend.utils.text_utils import chunk_batches
 
 if TYPE_CHECKING:
     from chromadb.api.models.Collection import Collection
+
+logger = logging.getLogger("pagewise.vector_store")
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,30 @@ class VectorStore:
             metadata={"hnsw:space": "cosine"},
         )
         self._lock = threading.RLock()
+        logger.info(
+            "Initialized ChromaDB VectorStore: persist_dir=%s collection=%s existing_vectors=%d",
+            self._persist_dir,
+            self._collection_name,
+            self._collection.count(),
+        )
+
+    @property
+    def collection_name(self) -> str:
+        return self._collection_name
+
+    @property
+    def persist_dir(self) -> Path:
+        return self._persist_dir
+
+    def total_vector_count(self) -> int:
+        with self._lock:
+            return self._collection.count()
+
+    def count_document_chunks(self, session_id: str, document_id: str) -> int:
+        where_filter = _build_where_filter(session_id, document_id)
+        with self._lock:
+            existing = self._collection.get(where=where_filter, include=[])
+            return len(existing.get("ids") or [])
 
     def upsert_chunks(
         self,
@@ -90,6 +117,14 @@ class VectorStore:
                         for c in batch_chunks
                     ],
                 )
+        logger.info(
+            "Upserted chunks into ChromaDB: document_id=%s session_id=%s collection=%s persist_dir=%s stored_chunks=%d",
+            chunks[0].document_id,
+            chunks[0].session_id,
+            self._collection_name,
+            self._persist_dir,
+            len(chunks),
+        )
         return len(chunks)
 
     def similarity_search(
@@ -105,6 +140,14 @@ class VectorStore:
             existing = self._collection.get(where=where_filter, include=[])
             available_count = len(existing.get("ids", []))
             if available_count == 0:
+                logger.warning(
+                    "Similarity search found 0 chunks: document_id=%s session_id=%s collection=%s persist_dir=%s total_collection_vectors=%d",
+                    document_id,
+                    session_id,
+                    self._collection_name,
+                    self._persist_dir,
+                    self._collection.count(),
+                )
                 return []
 
             n_results = min(max(1, top_k), available_count)
@@ -169,6 +212,23 @@ class VectorStore:
             )
 
         chunks.sort(key=lambda c: (c.page_number, c.chunk_index))
+        if not chunks:
+            logger.warning(
+                "Retrieved 0 chunks from ChromaDB: document_id=%s session_id=%s collection=%s persist_dir=%s total_collection_vectors=%d",
+                document_id,
+                session_id,
+                self._collection_name,
+                self._persist_dir,
+                self.total_vector_count(),
+            )
+        else:
+            logger.info(
+                "Retrieved chunks from ChromaDB: document_id=%s session_id=%s collection=%s retrieved_chunks=%d",
+                document_id,
+                session_id,
+                self._collection_name,
+                len(chunks),
+            )
         return chunks
 
     def delete_document_chunks(self, session_id: str, document_id: str) -> int:

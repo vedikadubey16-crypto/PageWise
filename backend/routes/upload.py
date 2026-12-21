@@ -1,6 +1,7 @@
 """Document upload, status, listing, replacement, and deletion routes."""
 
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 from uuid import uuid4
 
@@ -31,6 +32,7 @@ from backend.services.vector_store import get_vector_store
 from backend.utils.text_utils import sanitize_filename
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
+logger = logging.getLogger("pagewise.upload")
 
 
 def _validate_pdf_upload(filename: str, content: bytes) -> str:
@@ -114,7 +116,23 @@ def process_document_pipeline(
         store.upsert_document(doc)
 
         embeddings = embedder.embed_documents([c.text for c in extraction.chunks])
-        vector_store.upsert_chunks(extraction.chunks, embeddings)
+        stored_count = vector_store.upsert_chunks(extraction.chunks, embeddings)
+        verified_count = vector_store.count_document_chunks(session_id, document_id)
+
+        logger.info(
+            "Indexing complete: document_id=%s session_id=%s collection=%s extracted_chars=%d chunk_count=%d stored_chunks=%d verified_chunks=%d",
+            document_id,
+            session_id,
+            vector_store.collection_name,
+            extraction.extracted_char_count,
+            len(extraction.chunks),
+            stored_count,
+            verified_count,
+        )
+        if verified_count <= 0:
+            raise RuntimeError(
+                f"ChromaDB verification failed: 0 chunks readable for document_id={document_id} after indexing."
+            )
 
         doc = doc.model_copy(
             update={

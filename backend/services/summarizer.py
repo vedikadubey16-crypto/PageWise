@@ -211,6 +211,77 @@ class SummarizerService:
     def _get_llm(self) -> Any:
         return self._llm or get_chat_llm()
 
+    def _load_or_recover_chunks(
+        self, document: DocumentMetadata, vector_store: VectorStore
+    ) -> list[StoredChunk]:
+        """Fetch indexed chunks from ChromaDB; recover from saved PDF if disk vectors were reset."""
+        chunks = vector_store.get_document_chunks(document.session_id, document.document_id)
+        collection_name = getattr(vector_store, "collection_name", get_settings().chroma_collection_name)
+        logger.info(
+            "Summary retrieval check: document_id=%s session_id=%s collection=%s retrieved_chunks=%d expected_chunks=%d",
+            document.document_id,
+            document.session_id,
+            collection_name,
+            len(chunks),
+            document.chunk_count,
+        )
+        if chunks:
+            return chunks
+
+        # Only attempt recovery against the real default store (not injected unit-test VectorStore doubles)
+        if self._vector_store is None:
+            from backend.services.embedding_manager import get_embedding_manager
+            from backend.services.pdf_processor import extract_and_chunk_pdf
+            from backend.services.session_store import get_session_store
+
+            pdf_path = get_session_store().pdf_path(document.session_id, document.document_id)
+            if pdf_path.exists():
+                logger.warning(
+                    "ChromaDB had 0 chunks for indexed document_id=%s; re-indexing from saved PDF %s",
+                    document.document_id,
+                    pdf_path.name,
+                )
+                extraction = extract_and_chunk_pdf(
+                    pdf_path=pdf_path,
+                    session_id=document.session_id,
+                    document_id=document.document_id,
+                    document_name=document.filename,
+                )
+                embeddings = get_embedding_manager().embed_documents(
+                    [c.text for c in extraction.chunks]
+                )
+                stored_count = vector_store.upsert_chunks(extraction.chunks, embeddings)
+                chunks = vector_store.get_document_chunks(
+                    document.session_id, document.document_id
+                )
+                logger.info(
+                    "Recovered missing ChromaDB chunks: document_id=%s extracted_chars=%d stored_chunks=%d retrieved_chunks=%d",
+                    document.document_id,
+                    extraction.extracted_char_count,
+                    stored_count,
+                    len(chunks),
+                )
+                if chunks:
+                    return chunks
+
+        total_vectors = (
+            vector_store.total_vector_count()
+            if hasattr(vector_store, "total_vector_count")
+            else -1
+        )
+        logger.error(
+            "No indexed chunks found in ChromaDB: document_id=%s session_id=%s collection=%s total_collection_vectors=%d expected_chunks=%d",
+            document.document_id,
+            document.session_id,
+            collection_name,
+            total_vectors,
+            document.chunk_count,
+        )
+        raise ValueError(
+            "No indexed chunks found for this document. "
+            "Temporary vector storage may have been reset after a server restart or deployment—please re-upload or replace this PDF."
+        )
+
     def _reduce_text_tree(
         self,
         llm: Any,
@@ -290,9 +361,7 @@ class SummarizerService:
             vector_store = self._get_vector_store()
             llm = self._get_llm()
 
-            chunks = vector_store.get_document_chunks(document.session_id, document.document_id)
-            if not chunks:
-                raise ValueError("No indexed chunks found for this document.")
+            chunks = self._load_or_recover_chunks(document, vector_store)
 
             batches = _build_controlled_batches(
                 chunks,
@@ -397,9 +466,7 @@ class SummarizerService:
             vector_store = self._get_vector_store()
             llm = self._get_llm()
 
-            chunks = vector_store.get_document_chunks(document.session_id, document.document_id)
-            if not chunks:
-                raise ValueError("No indexed chunks found for this document.")
+            chunks = self._load_or_recover_chunks(document, vector_store)
 
             batches = _build_controlled_batches(
                 chunks,

@@ -339,3 +339,65 @@ def test_summary_reuses_cached_summary_without_extra_llm_calls(
         assert second.status_code == 200
         assert second.json()["content"] == first.json()["content"]
         assert call_count["n"] == calls_after_first
+
+
+def test_upload_indexing_summary_diagnostics_and_chromadb_recovery(
+    isolated_env, sample_pdf_bytes: bytes, monkeypatch, caplog
+):
+    import logging
+    from backend.services.session_store import get_session_store
+    from backend.services.vector_store import get_vector_store
+
+    caplog.set_level(logging.INFO, logger="pagewise")
+
+    class _SimpleLLM:
+        def invoke(self, _messages):
+            return SimpleNamespace(content="Recovered grounded summary [Page 1].")
+
+    monkeypatch.setattr(
+        "backend.routes.summary.get_summarizer_service",
+        lambda: SummarizerService(llm=_SimpleLLM()),
+    )
+
+    app = create_app()
+    headers = {"X-Session-ID": "session_recovery_01"}
+    with TestClient(app) as client:
+        up = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=headers,
+            files={"file": ("rag_guide.pdf", sample_pdf_bytes, "application/pdf")},
+        )
+        assert up.status_code == 201
+        doc_id = up.json()["document_id"]
+        assert up.json()["status"] == "indexed"
+        assert "extracted_chars=" in caplog.text
+        assert "stored_chunks=" in caplog.text
+        assert f"document_id={doc_id}" in caplog.text
+        vs = get_vector_store()
+        assert f"collection={vs.collection_name}" in caplog.text
+
+        # Simulate ChromaDB vector wipe while PDF remains saved on disk -> auto-recovery succeeds
+        deleted_count = vs.delete_document_chunks("session_recovery_01", doc_id)
+        assert deleted_count >= 1
+        assert vs.count_document_chunks("session_recovery_01", doc_id) == 0
+
+        res_recovered = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "short"},
+        )
+        assert res_recovered.status_code == 200, res_recovered.text
+        assert "Recovered missing ChromaDB chunks" in caplog.text
+        assert vs.count_document_chunks("session_recovery_01", doc_id) == deleted_count
+
+        # Simulate Render ephemeral wipe: BOTH ChromaDB chunks and saved PDF file deleted while metadata remains
+        vs.delete_document_chunks("session_recovery_01", doc_id)
+        get_session_store().delete_pdf_file("session_recovery_01", doc_id)
+
+        res_lost = client.post(
+            "/api/summary",
+            headers=headers,
+            json={"document_id": doc_id, "summary_type": "complete"},
+        )
+        assert res_lost.status_code == 400
+        assert "re-upload or replace this PDF" in res_lost.json()["detail"]

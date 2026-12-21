@@ -1,11 +1,14 @@
 """PDF text extraction, preprocessing, and RecursiveCharacterTextSplitter chunking."""
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 from typing import Optional
 
 from backend.config import get_settings
 from backend.utils.text_utils import clean_extracted_text
+
+logger = logging.getLogger("pagewise.pdf")
 
 
 class PDFProcessingError(Exception):
@@ -33,6 +36,7 @@ class ExtractedPDFResult:
     pdf_title: Optional[str]
     pdf_author: Optional[str]
     chunks: list[ProcessedChunk]
+    extracted_char_count: int = 0
 
 
 def extract_and_chunk_pdf(
@@ -80,6 +84,7 @@ def extract_and_chunk_pdf(
 
         all_chunks: list[ProcessedChunk] = []
         global_chunk_index = 0
+        total_extracted_chars = 0
 
         for page_idx in range(page_count):
             page_number = page_idx + 1
@@ -87,6 +92,7 @@ def extract_and_chunk_pdf(
             cleaned = clean_extracted_text(raw_text)
             if not cleaned:
                 continue
+            total_extracted_chars += len(cleaned)
 
             page_splits = splitter.split_text(cleaned)
             for chunk_text in page_splits:
@@ -108,15 +114,29 @@ def extract_and_chunk_pdf(
                 global_chunk_index += 1
 
         if not all_chunks:
+            logger.warning(
+                "PDF extraction produced zero chunks: document_id=%s pages=%d extracted_chars=%d",
+                document_id,
+                page_count,
+                total_extracted_chars,
+            )
             raise PDFProcessingError(
                 "No extractable text was found in this PDF. Scanned image-only PDFs are not supported."
             )
 
+        logger.info(
+            "PDF extracted and chunked: document_id=%s pages=%d extracted_chars=%d chunk_count=%d",
+            document_id,
+            page_count,
+            total_extracted_chars,
+            len(all_chunks),
+        )
         return ExtractedPDFResult(
             page_count=page_count,
             pdf_title=pdf_title,
             pdf_author=pdf_author,
             chunks=all_chunks,
+            extracted_char_count=total_extracted_chars,
         )
     finally:
         doc.close()
