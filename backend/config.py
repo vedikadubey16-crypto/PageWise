@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from dotenv import load_dotenv
-from pydantic import AliasChoices, Field
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -41,23 +41,8 @@ class Settings(BaseSettings):
         default=1.5, ge=0.0, le=30.0, validation_alias="LLM_RETRY_BASE_DELAY_SECONDS"
     )
 
-    # Embedding & Vector DB configuration (external HTTP embedding API via httpx)
-    embedding_provider: str = Field(default="huggingface", validation_alias="EMBEDDING_PROVIDER")
+    # Embedding & Vector DB configuration (local SentenceTransformer)
     embedding_model: str = Field(default="all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
-    embedding_api_url: str = Field(default="", validation_alias="EMBEDDING_API_URL")
-    embedding_api_key: str = Field(
-        default="",
-        validation_alias=AliasChoices("EMBEDDING_API_KEY", "HF_TOKEN", "HUGGINGFACE_API_KEY"),
-    )
-    embedding_timeout_seconds: float = Field(
-        default=30.0, ge=5.0, le=120.0, validation_alias="EMBEDDING_TIMEOUT_SECONDS"
-    )
-    embedding_batch_size: int = Field(
-        default=32, ge=1, le=128, validation_alias="EMBEDDING_BATCH_SIZE"
-    )
-    embedding_max_retries: int = Field(
-        default=3, ge=0, le=6, validation_alias="EMBEDDING_MAX_RETRIES"
-    )
     chroma_persist_dir: str = Field(default="chroma_db", validation_alias="CHROMA_PERSIST_DIR")
     chroma_collection_name: str = Field(
         default="pagewise_documents", validation_alias="CHROMA_COLLECTION_NAME"
@@ -135,34 +120,6 @@ class Settings(BaseSettings):
             return False
         return key.lower() not in {
             "your_groq_api_key_here",
-            "your_api_key_here",
-        }
-
-    @property
-    def active_embedding_provider(self) -> str:
-        return (self.embedding_provider or "huggingface").strip().lower()
-
-    @property
-    def resolved_embedding_api_url(self) -> str:
-        explicit = (self.embedding_api_url or "").strip()
-        if explicit:
-            return explicit
-        if self.active_embedding_provider in {"openai", "openai_compatible", "openai-compatible"}:
-            return "https://api.openai.com/v1/embeddings"
-        model_id = (self.embedding_model or "all-MiniLM-L6-v2").strip()
-        if "/" not in model_id:
-            model_id = f"sentence-transformers/{model_id}"
-        return f"https://router.huggingface.co/hf-inference/models/{model_id}/pipeline/feature-extraction"
-
-    @property
-    def is_embedding_configured(self) -> bool:
-        key = (self.embedding_api_key or "").strip()
-        if not key:
-            return False
-        return key.lower() not in {
-            "your_embedding_api_key_here",
-            "your_hf_token_here",
-            "your_huggingface_api_key_here",
             "your_api_key_here",
         }
 

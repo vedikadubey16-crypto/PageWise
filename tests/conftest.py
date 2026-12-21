@@ -1,34 +1,14 @@
 """Shared pytest fixtures for PageWise tests."""
 
-import hashlib
-import math
 import os
 from pathlib import Path
-import re
 
 import pymupdf
 import pytest
 
 from backend.config import get_settings
 from backend.database.supabase_client import reset_supabase_client
-from backend.services.embedding_manager import EmbeddingManager, _l2_normalize
 from backend.services.llm_client import reset_groq_cooldown
-
-
-def _deterministic_test_embed(texts: list[str], dim: int = 384) -> list[list[float]]:
-    """Offline semantic feature-hashing vectors (384-dim) for isolated pytest runs."""
-    out: list[list[float]] = []
-    for text in texts:
-        vec = [0.0] * dim
-        tokens = re.findall(r"[a-z0-9]+", (text or "").lower())
-        grams = list(tokens) + [f"{tokens[i]}_{tokens[i+1]}" for i in range(len(tokens) - 1)]
-        for g in grams:
-            digest = hashlib.blake2b(g.encode("utf-8"), digest_size=8).digest()
-            idx = int.from_bytes(digest[:4], "little") % dim
-            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
-            vec[idx] += sign
-        out.append(_l2_normalize(vec) if any(vec) else [1.0 / math.sqrt(dim)] * dim)
-    return out
 
 
 @pytest.fixture()
@@ -42,12 +22,6 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_PROVIDER", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "test_groq_key_placeholder")
     monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
-    monkeypatch.setenv("EMBEDDING_API_KEY", "test_embedding_key_placeholder")
-    monkeypatch.setattr(
-        EmbeddingManager,
-        "_call_embedding_api",
-        lambda self, batch: _deterministic_test_embed(batch),
-    )
     monkeypatch.setenv("SMTP_HOST", "")
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("SUPABASE_URL", "")

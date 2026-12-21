@@ -25,10 +25,6 @@ from backend.database.supabase_client import (
     is_supabase_ready,
     reset_supabase_client,
 )
-from backend.services.embedding_manager import (
-    EmbeddingAPIError,
-    EmbeddingConfigurationError,
-)
 from backend.routes.auth import router as auth_router
 from backend.routes.chat import router as chat_router
 from backend.routes.dashboard import router as dashboard_router
@@ -78,20 +74,6 @@ def create_app() -> FastAPI:
     async def _handle_supabase_unavailable(_request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"detail": str(exc)},
-        )
-
-    @app.exception_handler(EmbeddingConfigurationError)
-    async def _handle_embedding_config(_request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={"detail": str(exc)},
-        )
-
-    @app.exception_handler(EmbeddingAPIError)
-    async def _handle_embedding_api(_request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(
-            status_code=status.HTTP_502_BAD_GATEWAY,
             content={"detail": str(exc)},
         )
 
