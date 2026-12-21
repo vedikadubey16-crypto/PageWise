@@ -109,3 +109,72 @@ def test_reject_invalid_non_pdf_upload(isolated_env):
         )
     assert resp.status_code == 400
     assert "Only PDF files" in resp.json()["detail"]
+
+
+def test_async_upload_and_multipage_indexing_pipeline(isolated_env):
+    import time
+
+    doc = pymupdf.open()
+    for p in range(1, 19):
+        page = doc.new_page()
+        page.insert_text(
+            (72, 72),
+            (
+                f"Page {p}: Neural retrieval architectures combine dense embeddings with vector databases. "
+                f"All-MiniLM-L6-v2 produces 384-dimensional normalized vectors for cosine search in ChromaDB. "
+            )
+            * 8,
+            fontsize=11,
+        )
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    app = create_app()
+    headers = {"X-Session-ID": "user_async_pipeline"}
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/documents/upload?process_async=true",
+            headers=headers,
+            files={"file": ("long_rag.pdf", pdf_bytes, "application/pdf")},
+        )
+        assert created.status_code == 201
+        doc_id = created.json()["document_id"]
+
+        deadline = time.monotonic() + 30.0
+        final_doc = created.json()
+        while final_doc["status"] not in {"indexed", "failed"} and time.monotonic() < deadline:
+            time.sleep(0.1)
+            status_resp = client.get(f"/api/documents/{doc_id}/status", headers=headers)
+            assert status_resp.status_code == 200
+            final_doc = status_resp.json()
+
+        assert final_doc["status"] == "indexed", final_doc
+        assert final_doc["page_count"] == 18
+        assert final_doc["chunk_count"] >= 18
+
+        vector_store = get_vector_store()
+        stored = vector_store.get_document_chunks("user_async_pipeline", doc_id)
+        assert len(stored) == final_doc["chunk_count"]
+        assert vector_store.count_document_chunks("user_async_pipeline", doc_id) == len(stored)
+
+
+def test_pipeline_marks_failed_when_chromadb_verification_is_incomplete(isolated_env, monkeypatch):
+    pdf_bytes = _make_single_page_pdf(
+        "Dense vector indexing verification test document with meaningful content."
+    )
+    app = create_app()
+    headers = {"X-Session-ID": "user_verify_fail"}
+    monkeypatch.setattr(
+        "backend.services.vector_store.VectorStore.count_document_chunks",
+        lambda self, _sid, _did: 0,
+    )
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/documents/upload?process_async=false",
+            headers=headers,
+            files={"file": ("broken_index.pdf", pdf_bytes, "application/pdf")},
+        )
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["status"] == "failed"
+    assert "ChromaDB verification failed" in (data.get("error_detail") or "")

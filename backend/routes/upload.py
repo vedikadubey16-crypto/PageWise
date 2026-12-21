@@ -1,6 +1,7 @@
 """Document upload, status, listing, replacement, and deletion routes."""
 
 from datetime import datetime, timezone
+import gc
 import logging
 from pathlib import Path
 from uuid import uuid4
@@ -71,14 +72,13 @@ def process_document_pipeline(
 ) -> DocumentMetadata:
     """Run extraction, cleaning, chunking, embedding, and ChromaDB indexing."""
     store = get_session_store()
-    vector_store = get_vector_store()
-    embedder = get_embedding_manager()
 
     doc = store.get_document(session_id, document_id)
     if doc is None:
         raise RuntimeError(f"Document {document_id} missing from session store.")
 
     try:
+        logger.info("Starting PDF processing pipeline: document_id=%s session_id=%s", document_id, session_id)
         doc = doc.model_copy(
             update={
                 "status": DocumentStatus.EXTRACTING,
@@ -115,9 +115,24 @@ def process_document_pipeline(
         )
         store.upsert_document(doc)
 
+        embedder = get_embedding_manager()
+        logger.info(
+            "Generating embeddings: document_id=%s chunks=%d model=%s",
+            document_id,
+            len(extraction.chunks),
+            embedder.model_name,
+        )
         embeddings = embedder.embed_documents([c.text for c in extraction.chunks])
+        if len(embeddings) != len(extraction.chunks):
+            raise RuntimeError(
+                f"Embedding count mismatch for document_id={document_id}: expected {len(extraction.chunks)}, got {len(embeddings)}."
+            )
+
+        vector_store = get_vector_store()
         stored_count = vector_store.upsert_chunks(extraction.chunks, embeddings)
         verified_count = vector_store.count_document_chunks(session_id, document_id)
+        del embeddings
+        gc.collect()
 
         logger.info(
             "Indexing complete: document_id=%s session_id=%s collection=%s extracted_chars=%d chunk_count=%d stored_chunks=%d verified_chunks=%d",
@@ -129,9 +144,9 @@ def process_document_pipeline(
             stored_count,
             verified_count,
         )
-        if verified_count <= 0:
+        if stored_count != len(extraction.chunks) or verified_count < len(extraction.chunks):
             raise RuntimeError(
-                f"ChromaDB verification failed: 0 chunks readable for document_id={document_id} after indexing."
+                f"ChromaDB verification failed: expected {len(extraction.chunks)} chunks, stored {stored_count}, verified {verified_count} for document_id={document_id}."
             )
 
         doc = doc.model_copy(
@@ -143,9 +158,15 @@ def process_document_pipeline(
         )
         return store.upsert_document(doc)
 
-    except (SupabaseConfigurationError, SupabaseConnectionError):
+    except (SupabaseConfigurationError, SupabaseConnectionError) as exc:
+        logger.exception(
+            "Database failure during PDF indexing for document_id=%s: %s",
+            document_id,
+            exc,
+        )
         raise
     except PDFProcessingError as exc:
+        logger.warning("PDF processing failed for document_id=%s: %s", document_id, exc)
         doc = doc.model_copy(
             update={
                 "status": DocumentStatus.FAILED,
@@ -155,6 +176,7 @@ def process_document_pipeline(
         )
         return store.upsert_document(doc)
     except Exception as exc:
+        logger.exception("Unexpected error while indexing PDF document_id=%s: %s", document_id, exc)
         doc = doc.model_copy(
             update={
                 "status": DocumentStatus.FAILED,
@@ -162,7 +184,15 @@ def process_document_pipeline(
                 "error_detail": str(exc),
             }
         )
-        return store.upsert_document(doc)
+        try:
+            return store.upsert_document(doc)
+        except Exception as persist_exc:
+            logger.exception(
+                "Unable to persist FAILED state for document_id=%s: %s",
+                document_id,
+                persist_exc,
+            )
+            return doc
 
 
 @router.post(

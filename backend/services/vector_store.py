@@ -49,12 +49,16 @@ class VectorStore:
         collection_name: Optional[str] = None,
     ) -> None:
         import chromadb
+        from chromadb.config import Settings as ChromaSettings
 
         settings = get_settings()
         self._persist_dir = persist_dir or settings.resolved_chroma_dir
         self._collection_name = collection_name or settings.chroma_collection_name
         self._persist_dir.mkdir(parents=True, exist_ok=True)
-        self._client = chromadb.PersistentClient(path=str(self._persist_dir))
+        self._client = chromadb.PersistentClient(
+            path=str(self._persist_dir),
+            settings=ChromaSettings(anonymized_telemetry=False),
+        )
         self._collection: "Collection" = self._client.get_or_create_collection(
             name=self._collection_name,
             metadata={"hnsw:space": "cosine"},
@@ -95,6 +99,9 @@ class VectorStore:
             raise ValueError("Chunks count and embeddings count must match.")
         if not chunks:
             return 0
+        expected_dim = len(embeddings[0]) if embeddings[0] else 0
+        if expected_dim <= 0 or any(len(vec) != expected_dim for vec in embeddings):
+            raise ValueError("All chunk embeddings must be non-empty vectors with uniform dimensions.")
 
         paired = list(zip(chunks, embeddings))
         with self._lock:

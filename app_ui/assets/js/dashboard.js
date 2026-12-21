@@ -821,11 +821,28 @@ async function handlePdfUpload(file) {
     };
 
     let current = created;
+    const pollStartedAt = Date.now();
+    const maxPollMs = 240000;
+    let consecutivePollErrors = 0;
+
     while (!["indexed", "failed"].includes(current.status)) {
       els.uploadStatusText.textContent = current.status_message || `Processing ${file.name}...`;
       els.uploadFill.style.width = pctMap[current.status] || "35%";
-      await new Promise((r) => setTimeout(r, 600));
-      current = await apiFetch(`/api/dashboard/documents/${created.document_id}/status`);
+      if (Date.now() - pollStartedAt > maxPollMs) {
+        throw new Error(
+          `Indexing stalled after "${current.status_message || current.status}". Please delete and re-upload the PDF.`
+        );
+      }
+      await new Promise((r) => setTimeout(r, 800));
+      try {
+        current = await apiFetch(`/api/dashboard/documents/${created.document_id}/status`);
+        consecutivePollErrors = 0;
+      } catch (pollErr) {
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors >= 3) {
+          throw pollErr;
+        }
+      }
     }
 
     if (current.status === "indexed") {
