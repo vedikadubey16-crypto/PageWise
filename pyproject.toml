@@ -5,7 +5,7 @@ description = "PageWise - AI-Powered PDF Learning and Document Assistant"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115.0",
-  "uvicorn[standard]>=0.32.0",
+  "uvicorn>=0.32.0",
   "pydantic>=2.9.0",
   "pydantic-settings>=2.6.0",
   "python-dotenv>=1.0.1",
@@ -15,6 +15,7 @@ dependencies = [
   "langchain-core>=0.3.15",
   "langchain-text-splitters>=0.3.2",
   "langchain-groq>=0.2.1",
+  "torch>=2.2.0",
   "sentence-transformers>=3.3.1",
   "chromadb>=0.5.20",
   "supabase==2.34.2",
@@ -25,7 +26,18 @@ dev = [
   "pytest>=8.3.3",
   "streamlit>=1.40.0",
   "requests>=2.32.3",
+  "uvicorn[standard]>=0.32.0",
 ]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.vercel]
 entrypoint = "backend.main:app"
