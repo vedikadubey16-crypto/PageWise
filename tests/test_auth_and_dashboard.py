@@ -22,7 +22,10 @@ def test_unauthenticated_dashboard_redirects_and_api_blocks(isolated_env):
 
         home = client.get("/")
         assert home.status_code == 200
-        assert 'href="/login"' in home.text
+        assert "/landing/assets/pagewise-landing.js" in home.text
+        landing_bundle = client.get("/landing/assets/pagewise-landing.js")
+        assert landing_bundle.status_code == 200
+        assert "/login" in landing_bundle.text
 
 
 def test_register_otp_rate_limit_login_and_dashboard_isolation(

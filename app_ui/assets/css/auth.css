@@ -1,8 +1,10 @@
 /* Shared styles for Login / Sign Up (/login) and OTP Verification (/verify-otp) */
 
 .auth-page {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
-  background-color: var(--bg-page);
+  background-color: transparent;
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
 }
@@ -10,7 +12,8 @@
 /* Left Panel */
 .auth-aside {
   position: relative;
-  background: linear-gradient(160deg, #f8f6ff 0%, #f1edff 100%);
+  background: linear-gradient(160deg, rgba(248, 246, 255, 0.68) 0%, rgba(241, 237, 255, 0.62) 100%);
+  backdrop-filter: blur(8px);
   border-right: 1px solid var(--border-lavender);
   padding: 40px 56px;
   display: flex;
@@ -218,12 +221,18 @@
   align-items: center;
   justify-content: center;
   padding: 40px 28px;
-  background-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(8px);
 }
 
 .auth-card {
   width: 100%;
   max-width: 430px;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(231, 227, 245, 0.9);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: 0 20px 44px -20px rgba(20, 17, 43, 0.1);
   animation: authFadeIn 380ms var(--ease-out) both;
 }
 

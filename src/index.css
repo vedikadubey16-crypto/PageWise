@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-editorial: "Cormorant Garamond", Georgia, serif;
+}
+
+:root {
+  --pw-bg: #ffffff;
+  --pw-bg-lavender: #f7f5ff;
+  --pw-surface: #ffffff;
+  --pw-ink: #14112b;
+  --pw-slate: #52516a;
+  --pw-muted: #76748f;
+  --pw-violet: #6d28d9;
+  --pw-violet-bright: #7c3aed;
+  --pw-violet-soft: #ede9fe;
+  --pw-border: #e7e3f5;
+  --pw-border-strong: #d5cdf0;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--pw-bg);
+    color: var(--pw-ink);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    overflow-x: hidden;
+    background-color: var(--pw-bg);
+    color: var(--pw-ink);
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Scroll reveal helper */
+.reveal-up {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-up.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Hero open-book storytelling animations */
+@keyframes pageFloatLeft {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-2.5deg);
+  }
+}
+
+@keyframes pageFloatRight {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(1deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(2.5deg);
+  }
+}
+
+@keyframes docRiseA {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 34px) scale(0.84) rotate(-8deg);
+  }
+  18% {
+    opacity: 0.96;
+  }
+  65% {
+    opacity: 0.85;
+    transform: translate(26px, -44px) scale(0.76) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(58px, -110px) scale(0.32) rotate(4deg);
+  }
+}
+
+@keyframes docRiseB {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 36px) scale(0.82) rotate(7deg);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  68% {
+    opacity: 0.82;
+    transform: translate(-24px, -48px) scale(0.74) rotate(2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-54px, -114px) scale(0.3) rotate(-4deg);
+  }
+}
+
+@keyframes docRiseCenter {
+  0% {
+    opacity: 0;
+    transform: translateY(32px) scale(0.86);
+  }
+  22% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.86;
+    transform: translateY(-48px) scale(0.74);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-112px) scale(0.28);
+  }
+}
+
+@keyframes particleConverge {
+  0% {
+    opacity: 0;
+    transform: translate(var(--tx-start, 0px), var(--ty-start, 28px)) scale(0.4);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0px, 0px) scale(1.1);
+  }
+}
+
+@keyframes corePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 36px rgba(124, 58, 237, 0.24), inset 0 0 20px rgba(255, 255, 255, 0.7);
+  }
+  50% {
+    transform: scale(1.05);
+    box-shadow: 0 0 54px rgba(109, 40, 217, 0.36), inset 0 0 24px rgba(255, 255, 255, 0.9);
+  }
+}
+
+.anim-page-float-left {
+  animation: pageFloatLeft 6s ease-in-out infinite;
+}
+
+.anim-page-float-right {
+  animation: pageFloatRight 6.4s ease-in-out infinite;
+}
+
+.anim-doc-rise-a {
+  animation: docRiseA 6.2s cubic-bezier(0.32, 0.08, 0.24, 1) infinite;
+}
+
+.anim-doc-rise-b {
+  animation: docRiseB 6.8s cubic-bezier(0.32, 0.08, 0.24, 1) infinite 1.9s;
+}
+
+.anim-doc-rise-center {
+  animation: docRiseCenter 5.8s cubic-bezier(0.32, 0.08, 0.24, 1) infinite 3.4s;
+}
+
+.anim-particle-converge {
+  animation: particleConverge 4.2s ease-in-out infinite;
+}
+
+.anim-core-pulse {
+  animation: corePulse 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .reveal-up {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .anim-page-float-left,
+  .anim-page-float-right,
+  .anim-doc-rise-a,
+  .anim-doc-rise-b,
+  .anim-doc-rise-center,
+  .anim-particle-converge,
+  .anim-core-pulse {
+    animation: none !important;
+  }
+}
