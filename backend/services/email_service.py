@@ -12,9 +12,21 @@ from backend.config import get_settings
 
 logger = logging.getLogger("pagewise.email")
 
+_SMTP_TIMEOUT_SECONDS = 20
+
 
 class EmailDeliveryError(RuntimeError):
     """Raised when SMTP email delivery fails or is misconfigured."""
+
+
+def _sanitize_smtp_detail(exc: Exception, *secrets: str) -> str:
+    """Format an exception message with passwords, OTPs, and secrets redacted."""
+    detail = str(exc).strip() or type(exc).__name__
+    for secret in secrets:
+        cleaned = (secret or "").strip()
+        if cleaned:
+            detail = detail.replace(cleaned, "[REDACTED]")
+    return detail[:240]
 
 
 def _normalize_smtp_password(host: str, password: str) -> str:
@@ -75,21 +87,32 @@ def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register
         msg.set_content(body)
 
         tls_context = ssl.create_default_context()
+        transport = "SMTP_SSL" if port == 465 else "STARTTLS"
         try:
             if port == 465:
-                with smtplib.SMTP_SSL(host, port, timeout=20, context=tls_context) as server:
+                with smtplib.SMTP_SSL(
+                    host,
+                    port,
+                    timeout=_SMTP_TIMEOUT_SECONDS,
+                    context=tls_context,
+                ) as server:
                     server.ehlo()
                     server.login(user, password)
                     server.send_message(msg)
             else:
-                with smtplib.SMTP(host, port, timeout=20) as server:
+                with smtplib.SMTP(
+                    host,
+                    port,
+                    timeout=_SMTP_TIMEOUT_SECONDS,
+                ) as server:
                     server.ehlo()
                     server.starttls(context=tls_context)
                     server.ehlo()
                     server.login(user, password)
                     server.send_message(msg)
             logger.info(
-                "OTP email delivered via SMTP host=%s port=%s to=%s purpose=%s",
+                "OTP email delivered via %s host=%s port=%s to=%s purpose=%s",
+                transport,
                 host,
                 port,
                 recipient_email,
@@ -98,7 +121,8 @@ def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register
             return "smtp"
         except smtplib.SMTPAuthenticationError as exc:
             logger.error(
-                "SMTP authentication failed for host=%s port=%s user=%s (code=%s).",
+                "SMTP authentication failed via %s for host=%s port=%s user=%s (code=%s).",
+                transport,
                 host,
                 port,
                 user,
@@ -107,13 +131,27 @@ def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register
             raise EmailDeliveryError(
                 "Unable to authenticate with the SMTP server. Check SMTP_USER and App Password."
             ) from exc
+        except TimeoutError as exc:
+            logger.error(
+                "SMTP connection timed out via %s for host=%s port=%s timeout=%ss (%s).",
+                transport,
+                host,
+                port,
+                _SMTP_TIMEOUT_SECONDS,
+                _sanitize_smtp_detail(exc, password, settings.smtp_password, otp_code),
+            )
+            raise EmailDeliveryError(
+                "Timed out connecting to the SMTP server. Check SMTP_HOST, SMTP_PORT, and network access."
+            ) from exc
         except (smtplib.SMTPException, OSError) as exc:
             logger.error(
-                "SMTP delivery failed for host=%s port=%s user=%s error=%s",
+                "SMTP delivery failed via %s for host=%s port=%s user=%s error=%s detail=%s",
+                transport,
                 host,
                 port,
                 user,
                 type(exc).__name__,
+                _sanitize_smtp_detail(exc, password, settings.smtp_password, otp_code),
             )
             raise EmailDeliveryError(
                 "Unable to deliver verification email right now. Please try again later."

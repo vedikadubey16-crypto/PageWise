@@ -138,3 +138,92 @@ def test_register_returns_502_when_smtp_delivery_fails(isolated_env, monkeypatch
         )
     assert resp.status_code == 502
     assert "misconfigured" in resp.json()["detail"].lower()
+
+
+def test_gmail_smtp_ssl_port_465_delivery(isolated_env, monkeypatch):
+    import ssl
+
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_PORT", "465")
+    monkeypatch.setenv("SMTP_USER", "sender@gmail.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "abcd efgh ijkl mnop")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "sender@gmail.com")
+    monkeypatch.setenv("SMTP_FROM_NAME", "PageWise")
+    get_settings.cache_clear()
+
+    recorded = {"starttls_called": False}
+
+    class _UnexpectedSMTP:
+        def __init__(self, *args, **kwargs):
+            recorded["starttls_called"] = True
+            raise AssertionError("Port 465 must use smtplib.SMTP_SSL, not smtplib.SMTP")
+
+    class _FakeSMTPSSL:
+        def __init__(self, host, port, timeout=20, context=None):
+            recorded["host"] = host
+            recorded["port"] = port
+            recorded["timeout"] = timeout
+            recorded["is_ssl_context"] = isinstance(context, ssl.SSLContext)
+            recorded["events"] = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def ehlo(self):
+            recorded["events"].append("ehlo")
+
+        def login(self, user, password):
+            recorded["login_user"] = user
+            recorded["login_password"] = password
+
+        def send_message(self, msg):
+            recorded["from"] = msg["From"]
+            recorded["to"] = msg["To"]
+            recorded["body"] = msg.get_content()
+
+    monkeypatch.setattr(smtplib, "SMTP", _UnexpectedSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _FakeSMTPSSL)
+
+    mode = send_otp_email("recipient@example.com", "246810", purpose="reset")
+    assert mode == "smtp"
+    assert recorded["starttls_called"] is False
+    assert recorded["host"] == "smtp.gmail.com"
+    assert recorded["port"] == 465
+    assert recorded["timeout"] == 20
+    assert recorded["is_ssl_context"] is True
+    assert recorded["events"] == ["ehlo"]
+    assert recorded["login_user"] == "sender@gmail.com"
+    assert recorded["login_password"] == "abcdefghijklmnop"
+    assert recorded["from"] == "PageWise <sender@gmail.com>"
+    assert recorded["to"] == "recipient@example.com"
+    assert "246810" in recorded["body"]
+
+
+def test_smtp_timeout_and_connection_error_logs_sanitized_diagnostic(
+    isolated_env, monkeypatch, caplog
+):
+    secret_pw = "very_secret_pw_999"
+    otp = "774411"
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_PORT", "465")
+    monkeypatch.setenv("SMTP_USER", "sender@gmail.com")
+    monkeypatch.setenv("SMTP_PASSWORD", secret_pw)
+    get_settings.cache_clear()
+
+    class _TimeoutSMTPSSL:
+        def __init__(self, *args, **kwargs):
+            raise TimeoutError(f"timed out reaching smtp.gmail.com using {secret_pw} otp={otp}")
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", _TimeoutSMTPSSL)
+
+    with caplog.at_level(logging.ERROR, logger="pagewise.email"):
+        with pytest.raises(EmailDeliveryError, match="Timed out"):
+            send_otp_email("recipient@example.com", otp, purpose="register")
+
+    assert "SMTP_SSL" in caplog.text
+    assert "port=465" in caplog.text
+    assert secret_pw not in caplog.text
+    assert otp not in caplog.text

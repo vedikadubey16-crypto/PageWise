@@ -243,7 +243,7 @@ class AuthStore:
             if not hmac.compare_digest(expected_sig, actual_sig):
                 return None
             payload = json.loads(_b64url_decode(encoded_payload).decode("utf-8"))
-            if int(payload.get("exp", 0)) < int(datetime.now(timezone.utc).timestamp()):
+            if int(payload.get("exp", 0)) <= int(datetime.now(timezone.utc).timestamp()):
                 return None
             user_id = str(payload.get("uid") or "")
             if not user_id:

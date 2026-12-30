@@ -453,3 +453,97 @@ def test_forwarded_https_sets_secure_cookie(isolated_env, monkeypatch):
         )
         assert forwarded_login.status_code == 200
         assert "secure" in forwarded_login.headers.get("set-cookie", "").lower()
+
+
+def test_login_page_redirects_only_for_valid_sessions_and_clears_invalid_cookies(
+    isolated_env, monkeypatch
+):
+    from datetime import datetime, timezone
+    import hashlib
+    import hmac
+    import json
+    from backend.services.auth_store import _b64url_encode, get_auth_store
+
+    sent_otps = []
+    monkeypatch.setattr(
+        "backend.routes.auth.send_otp_email",
+        lambda email, otp, purpose="register": sent_otps.append((email, otp)) or "console_dev",
+    )
+    app = create_app()
+    with TestClient(app) as client:
+        # 1. Unauthenticated access -> 200 OK (no redirect), no-store headers, overview returns 401
+        anon_login = client.get("/login", follow_redirects=False)
+        assert anon_login.status_code == 200
+        assert "no-store" in anon_login.headers.get("cache-control", "")
+        assert client.get("/api/dashboard/overview").status_code == 401
+
+        # 2. Tampered/invalid session cookie -> 200 OK on /login and clears stale cookie
+        client.cookies.set("pagewise_session", "tampered.invalid.token")
+        tampered_login = client.get("/login", follow_redirects=False)
+        assert tampered_login.status_code == 200
+        assert "max-age=0" in tampered_login.headers.get("set-cookie", "").lower()
+        assert client.get("/api/dashboard/overview").status_code == 401
+
+        # 3. Register + verify -> valid authenticated session redirects /login -> 303 /dashboard
+        client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Session Checker",
+                "email": "session@example.edu",
+                "password": "StrongPassword123!",
+                "confirm_password": "StrongPassword123!",
+            },
+        )
+        verify_resp = client.post(
+            "/api/auth/verify-otp",
+            json={
+                "email": "session@example.edu",
+                "otp": sent_otps[-1][1],
+                "remember_me": False,
+            },
+        )
+        assert verify_resp.status_code == 200
+        user_id = verify_resp.json()["user"]["user_id"]
+
+        auth_login_redirect = client.get("/login", follow_redirects=False)
+        assert auth_login_redirect.status_code == 303
+        assert auth_login_redirect.headers["location"] == "/dashboard"
+        assert "no-store" in auth_login_redirect.headers.get("cache-control", "")
+        assert client.get("/api/dashboard/overview").status_code == 200
+
+        # 4. Expired signed token -> treated as unauthenticated, /login -> 200 & clears cookie
+        store = get_auth_store()
+        expired_payload = _b64url_encode(
+            json.dumps(
+                {
+                    "uid": user_id,
+                    "exp": int(datetime.now(timezone.utc).timestamp()) - 10,
+                    "jti": "expiredtest",
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")
+        )
+        expired_sig = _b64url_encode(
+            hmac.new(
+                store._get_signing_key(), expired_payload.encode("ascii"), hashlib.sha256
+            ).digest()
+        )
+        client.cookies.clear()
+        client.cookies.set("pagewise_session", f"{expired_payload}.{expired_sig}")
+        expired_login = client.get("/login", follow_redirects=False)
+        assert expired_login.status_code == 200
+        assert "max-age=0" in expired_login.headers.get("set-cookie", "").lower()
+        assert client.get("/api/dashboard/overview").status_code == 401
+
+        # 5. Re-login then logout -> /login returns 200 again
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"email": "session@example.edu", "password": "StrongPassword123!"},
+            ).status_code
+            == 200
+        )
+        assert client.get("/login", follow_redirects=False).status_code == 303
+        assert client.post("/api/auth/logout").status_code == 200
+        assert client.get("/login", follow_redirects=False).status_code == 200
+        assert client.get("/api/dashboard/overview").status_code == 401

@@ -20,18 +20,21 @@ from backend.services.email_service import EmailDeliveryError, send_otp_email
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 
 
+def _is_https_request(request: Request) -> bool:
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded_proto == "https"
+
+
 def _set_auth_cookie(
     response: Response, request: Request, token: str, max_age: int
 ) -> None:
-    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-    is_https = request.url.scheme == "https" or forwarded_proto == "https"
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         max_age=max_age,
         httponly=True,
         samesite="lax",
-        secure=is_https,
+        secure=_is_https_request(request),
         path="/",
     )
 
@@ -230,9 +233,15 @@ def reset_password(payload: ResetPasswordRequest) -> AuthResponse:
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict:
+def logout(request: Request, response: Response) -> dict:
     """Clear the authenticated session cookie."""
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+    )
     return {"logged_out": True}
 
 
