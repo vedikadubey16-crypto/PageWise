@@ -1,9 +1,10 @@
 """Public landing page, auth screens, protected dashboard shell, and legal static routes."""
 
+import json
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 from backend.config import PROJECT_ROOT, get_settings, resolve_project_path
@@ -120,6 +121,18 @@ def serve_dashboard_page(
     return _serve_html_file(APP_UI_DIR, "dashboard.html", headers=_NO_STORE_HEADERS)
 
 
+@router.get("/app-config.js", include_in_schema=False)
+def get_frontend_runtime_config() -> Response:
+    """Serve non-sensitive runtime API configuration for the frontend."""
+    settings = get_settings()
+    payload = {
+        "backendUrl": settings.normalized_backend_api_url,
+        "appUrl": settings.app_url,
+    }
+    body = f"window.__PAGEWISE_CONFIG__ = {json.dumps(payload)};"
+    return Response(content=body, media_type="application/javascript", headers=_NO_STORE_HEADERS)
+
+
 @router.get("/api/public-config")
 def get_public_config() -> JSONResponse:
     """Expose non-sensitive workspace URL for landing page CTA routing."""
@@ -127,6 +140,7 @@ def get_public_config() -> JSONResponse:
     return JSONResponse(
         {
             "app_url": settings.app_url,
+            "backend_url": settings.normalized_backend_api_url,
             "app_name": "PageWise",
         }
     )

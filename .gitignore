@@ -32,5 +32,6 @@ dist/
 # Logs
 *.log
 
-# Vercel local state
+# Vercel local state & build output
 .vercel/
+.vercel_dist/

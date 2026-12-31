@@ -1,5 +1,23 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "fastapi",
-  "fluid": true
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node scripts/build_vercel.mjs",
+  "outputDirectory": ".vercel_dist",
+  "cleanUrls": true,
+  "headers": [
+    {
+      "source": "/app-config.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/api/public-config",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-store, no-cache, must-revalidate" }
+      ]
+    }
+  ]
 }

@@ -1,6 +1,6 @@
 /* 6-digit OTP verification interaction, countdown timer, and resend flow */
 
-import { apiFetch, clearAlert, setButtonLoading, showAlert } from "./auth-common.js";
+import { apiFetch, clearAlert, setAuthToken, setButtonLoading, showAlert } from "./auth-common.js";
 
 const otpBoxes = Array.from(document.querySelectorAll(".otp-box"));
 const otpForm = document.getElementById("otp-form");
@@ -145,6 +145,9 @@ async function handleVerify(event) {
       body: JSON.stringify({ email, otp: code, remember_me: rememberMe }),
     });
 
+    if (res.access_token) {
+      setAuthToken(res.access_token, rememberMe);
+    }
     sessionStorage.removeItem("pagewise_pending_email");
     sessionStorage.removeItem("pagewise_otp_cooldown");
     showAlert(alertBox, res.message || "Verified! Redirecting to dashboard...", "success");

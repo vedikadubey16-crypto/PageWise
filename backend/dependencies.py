@@ -70,10 +70,12 @@ def _extract_token(
     cookie_token: Optional[str],
     authorization: Optional[str],
 ) -> Optional[str]:
+    if authorization and authorization.lower().startswith("bearer "):
+        bearer = authorization[7:].strip()
+        if bearer:
+            return bearer
     if cookie_token:
         return cookie_token
-    if authorization and authorization.lower().startswith("bearer "):
-        return authorization[7:].strip()
     return None
 
 

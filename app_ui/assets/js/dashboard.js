@@ -1,6 +1,6 @@
 /* Protected PageWise Dashboard logic: auth guard, sidebar nav, upload, library, and AI tools */
 
-import { apiFetch } from "./auth-common.js";
+import { apiFetch, clearAuthToken } from "./auth-common.js";
 import { initQuizModule } from "./quiz.js?v=20261217";
 
 let quizController = null;
@@ -1153,8 +1153,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   els.logoutBtn?.addEventListener("click", async () => {
-    await apiFetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      clearAuthToken();
+      window.location.href = "/login";
+    }
   });
 
   initWorkspaceTools();

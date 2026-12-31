@@ -25,16 +25,27 @@ def _is_https_request(request: Request) -> bool:
     return request.url.scheme == "https" or forwarded_proto == "https"
 
 
+def _cookie_policy(request: Request) -> tuple[bool, str]:
+    is_https = _is_https_request(request)
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    host = (request.headers.get("host") or "").strip()
+    is_cross_origin = bool(origin and host and not origin.endswith(f"://{host}"))
+    if is_https and is_cross_origin:
+        return True, "none"
+    return is_https, "lax"
+
+
 def _set_auth_cookie(
     response: Response, request: Request, token: str, max_age: int
 ) -> None:
+    secure, samesite = _cookie_policy(request)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         max_age=max_age,
         httponly=True,
-        samesite="lax",
-        secure=_is_https_request(request),
+        samesite=samesite,
+        secure=secure,
         path="/",
     )
 
@@ -112,6 +123,7 @@ def verify_otp(
         email=user.email,
         message="Email verified successfully. Redirecting to dashboard...",
         user=user,
+        access_token=token,
     )
 
 
@@ -183,6 +195,7 @@ def login(
         email=user.email,
         message="Signed in successfully.",
         user=user,
+        access_token=token,
     )
 
 
@@ -235,12 +248,13 @@ def reset_password(payload: ResetPasswordRequest) -> AuthResponse:
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict:
     """Clear the authenticated session cookie."""
+    secure, samesite = _cookie_policy(request)
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
         path="/",
         httponly=True,
-        samesite="lax",
-        secure=_is_https_request(request),
+        samesite=samesite,
+        secure=secure,
     )
     return {"logged_out": True}
 

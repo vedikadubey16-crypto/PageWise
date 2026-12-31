@@ -76,6 +76,7 @@ class AuthResponse(BaseModel):
     message: str
     user: Optional[UserPublic] = None
     resend_cooldown_seconds: int = 0
+    access_token: Optional[str] = None
 
 
 class ActivityEntry(BaseModel):

@@ -130,6 +130,9 @@ class Settings(BaseSettings):
     # Server & storage
     backend_host: str = Field(default="127.0.0.1", validation_alias="BACKEND_HOST")
     backend_port: int = Field(default=8000, validation_alias="BACKEND_PORT")
+    backend_api_url: str = Field(default="", validation_alias="BACKEND_API_URL")
+    frontend_url: str = Field(default="", validation_alias="FRONTEND_URL")
+    cors_origins: str = Field(default="", validation_alias="CORS_ORIGINS")
     app_url: str = Field(default="/login", validation_alias="APP_URL")
     data_dir: str = Field(default="data", validation_alias="DATA_DIR")
     # Supabase configuration
@@ -219,6 +222,22 @@ class Settings(BaseSettings):
             and self.smtp_user.strip()
             and self.smtp_password.strip()
         )
+    @property
+    def normalized_backend_api_url(self) -> str:
+        return (self.backend_api_url or "").strip().rstrip("/")
+
+    @property
+    def parsed_cors_origins(self) -> list[str]:
+        origins: list[str] = []
+        raw_parts = [p.strip().rstrip("/") for p in (self.cors_origins or "").split(",")]
+        for item in raw_parts:
+            if item and item not in origins:
+                origins.append(item)
+        frontend = (self.frontend_url or "").strip().rstrip("/")
+        if frontend and frontend not in origins and "*" not in origins:
+            origins.append(frontend)
+        return origins or ["*"]
+
     @property
     def is_supabase_configured(self) -> bool:
         return bool(

@@ -1,11 +1,15 @@
 """Tests verifying public landing page routes and React/Vite static assets without breaking RAG API."""
 
-from pathlib import Path, PurePosixPath
 from fnmatch import fnmatch
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import subprocess
 
 from fastapi.testclient import TestClient
 
-from backend.config import PROJECT_ROOT, resolve_project_path
+from backend.config import PROJECT_ROOT, get_settings, resolve_project_path
 from backend.main import create_app
 
 
@@ -119,12 +123,13 @@ def test_vercelignore_preserves_landing_and_app_ui_assets():
         "app_ui/assets/css/dashboard.css",
         "app_ui/assets/js/dashboard.js",
         "app_ui/assets/images/pagewise-mascot.gif",
-        "backend/main.py",
+        "scripts/build_vercel.mjs",
+        "vercel.json",
     ]
     for path in required_in_bundle:
         assert not _matches_vercelignore(path, patterns), f"{path} is unexpectedly excluded by .vercelignore"
 
-    excluded_dev_paths = [
+    excluded_dev_and_heavy_backend_paths = [
         "index.html",
         "src/App.tsx",
         "public/assets/liquid-texture.webp",
@@ -132,10 +137,80 @@ def test_vercelignore_preserves_landing_and_app_ui_assets():
         "tests/test_landing_routes.py",
         "data/sample.pdf",
         "chroma_db/chroma.sqlite3",
+        "backend/main.py",
+        "pyproject.toml",
+        "uv.lock",
+        "requirements.txt",
         ".env",
     ]
-    for path in excluded_dev_paths:
+    for path in excluded_dev_and_heavy_backend_paths:
         assert _matches_vercelignore(path, patterns), f"{path} should be excluded by .vercelignore"
+
+
+def test_app_config_and_cors_configuration(isolated_env, monkeypatch):
+    monkeypatch.setenv("BACKEND_API_URL", "https://pagewise-api.onrender.com/")
+    monkeypatch.setenv("CORS_ORIGINS", "https://pagewise.vercel.app/, http://localhost:8000")
+    get_settings.cache_clear()
+
+    app = create_app()
+    with TestClient(app) as client:
+        cfg_js = client.get("/app-config.js")
+        assert cfg_js.status_code == 200
+        assert "application/javascript" in cfg_js.headers["content-type"]
+        assert "https://pagewise-api.onrender.com" in cfg_js.text
+        assert "groq" not in cfg_js.text.lower()
+
+        pub_cfg = client.get("/api/public-config")
+        assert pub_cfg.status_code == 200
+        assert pub_cfg.json()["backend_url"] == "https://pagewise-api.onrender.com"
+
+        preflight = client.options(
+            "/api/health",
+            headers={
+                "Origin": "https://pagewise.vercel.app",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert preflight.headers.get("access-control-allow-origin") == "https://pagewise.vercel.app"
+        assert preflight.headers.get("access-control-allow-credentials") == "true"
+
+
+def test_vercel_static_build_outputs_lightweight_frontend_under_limit():
+    node_bin = shutil.which("node") or str(
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe"
+    )
+    if not Path(node_bin).is_file():
+        return
+
+    env = dict(os.environ, BACKEND_API_URL="https://pagewise-api.onrender.com/")
+    res = subprocess.run(
+        [node_bin, str(PROJECT_ROOT / "scripts" / "build_vercel.mjs")],
+        cwd=str(PROJECT_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "[PageWise Vercel Build]" in res.stdout
+
+    out_dir = PROJECT_ROOT / ".vercel_dist"
+    try:
+        total_bytes = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
+        assert 0 < total_bytes < 10 * 1024 * 1024  # Strictly << 500 MB
+
+        assert not list(out_dir.rglob("*.py"))
+        assert (out_dir / "index.html").is_file()
+        assert (out_dir / "login.html").is_file()
+        assert (out_dir / "verify-otp.html").is_file()
+        assert (out_dir / "dashboard.html").is_file()
+        assert (out_dir / "app-config.js").read_text(encoding="utf-8").strip().endswith(";")
+        assert "https://pagewise-api.onrender.com" in (out_dir / "app-config.js").read_text(encoding="utf-8")
+
+        pub = json.loads((out_dir / "api" / "public-config").read_text(encoding="utf-8"))
+        assert pub["backend_url"] == "https://pagewise-api.onrender.com"
+        assert pub["app_url"] == "/login"
+    finally:
+        shutil.rmtree(out_dir, ignore_errors=True)
 
 
 def test_static_paths_resolve_independently_of_cwd(monkeypatch, tmp_path: Path, isolated_env):
@@ -162,3 +237,46 @@ def test_missing_html_asset_returns_clean_500(monkeypatch, tmp_path: Path, isola
         resp = client.get("/")
         assert resp.status_code == 500
         assert "landing/index.html" in resp.json()["detail"]
+
+
+def test_cross_origin_bearer_token_auth_without_cookies(isolated_env, monkeypatch):
+    sent_otps: list[str] = []
+
+    def _capture_email(_recipient: str, otp_code: str, purpose: str = "register") -> str:
+        sent_otps.append(otp_code)
+        return "captured_test"
+
+    monkeypatch.setattr("backend.routes.auth.send_otp_email", _capture_email)
+
+    app = create_app()
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Priya Verma",
+                "email": "priya@example.edu",
+                "password": "StrongPassword123!",
+                "confirm_password": "StrongPassword123!",
+            },
+        )
+        assert reg.status_code == 201
+        otp = sent_otps[-1]
+
+        ver = client.post(
+            "/api/auth/verify-otp",
+            json={"email": "priya@example.edu", "otp": otp, "remember_me": False},
+        )
+        assert ver.status_code == 200
+        token = ver.json().get("access_token")
+        assert token
+
+        # Clear cookies to simulate cross-origin frontend where third-party cookies are blocked
+        client.cookies.clear()
+        assert client.get("/api/dashboard/overview").status_code == 401
+
+        authed = client.get(
+            "/api/dashboard/overview",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert authed.status_code == 200
+        assert authed.json()["user"]["email"] == "priya@example.edu"

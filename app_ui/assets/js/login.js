@@ -1,6 +1,16 @@
 /* Login, Sign Up, and Forgot Password behavior for /login */
 
-import { apiFetch, clearAlert, isValidEmail, setButtonLoading, showAlert } from "./auth-common.js";
+import {
+  apiFetch,
+  clearAlert,
+  clearAuthToken,
+  getAuthToken,
+  getBackendBaseUrl,
+  isValidEmail,
+  setAuthToken,
+  setButtonLoading,
+  showAlert,
+} from "./auth-common.js";
 
 const tabLogin = document.getElementById("tab-login");
 const tabSignup = document.getElementById("tab-signup");
@@ -98,6 +108,9 @@ function initLoginForm() {
         return;
       }
 
+      if (res.access_token) {
+        setAuthToken(res.access_token, rememberMe);
+      }
       showAlert(alertBox, "Signed in successfully. Opening dashboard...", "success");
       window.location.href = "/dashboard";
     } catch (err) {
@@ -240,7 +253,17 @@ function initForgotForms() {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (getBackendBaseUrl() && getAuthToken()) {
+    try {
+      await apiFetch("/api/auth/me");
+      window.location.replace("/dashboard");
+      return;
+    } catch {
+      clearAuthToken();
+    }
+  }
+
   tabLogin?.addEventListener("click", () => switchTab("login"));
   tabSignup?.addEventListener("click", () => switchTab("signup"));
 
