@@ -871,18 +871,84 @@ async function pollDocumentUntilDone(created, displayName) {
 
 async function handlePdfUpload(file) {
   if (!file) return;
-  const formData = new FormData();
-  formData.append("file", file);
+  if (!String(file.name || "").toLowerCase().endsWith(".pdf")) {
+    els.uploadCard.hidden = false;
+    els.uploadStatusText.textContent = "Upload error: Only PDF files (.pdf) are supported.";
+    els.uploadFill.style.width = "0%";
+    els.uploadInput.value = "";
+    return;
+  }
 
   els.uploadCard.hidden = false;
   els.uploadStatusText.textContent = `Uploading ${file.name}...`;
   els.uploadFill.style.width = "15%";
 
+  const VERCEL_SAFE_DIRECT_BYTES = 3.5 * 1024 * 1024;
+  const preferDirectStorage = file.size > VERCEL_SAFE_DIRECT_BYTES;
+
   try {
-    const created = await apiFetch("/api/dashboard/documents/upload?process_async=true", {
-      method: "POST",
-      body: formData,
-    });
+    let created = null;
+    let shouldUseMultipart = !preferDirectStorage;
+
+    if (preferDirectStorage) {
+      try {
+        const init = await apiFetch("/api/dashboard/documents/upload-url", {
+          method: "POST",
+          body: JSON.stringify({
+            filename: file.name,
+            file_size_bytes: file.size,
+          }),
+        });
+        els.uploadStatusText.textContent = `Transferring ${file.name} directly to storage...`;
+        els.uploadFill.style.width = "30%";
+
+        const putRes = await fetch(init.signed_url, {
+          method: init.method || "PUT",
+          headers: {
+            "Content-Type": "application/pdf",
+            "x-upsert": "true",
+          },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new Error(`Direct storage upload failed (${putRes.status}).`);
+        }
+
+        els.uploadStatusText.textContent = `Indexing ${file.name} (extracting, chunking, embedding)...`;
+        els.uploadFill.style.width = "55%";
+        created = await apiFetch("/api/dashboard/documents/process-storage", {
+          method: "POST",
+          body: JSON.stringify({
+            document_id: init.document_id,
+            filename: file.name,
+            storage_path: init.storage_path,
+            file_size_bytes: file.size,
+            process_async: true,
+          }),
+        });
+      } catch (directErr) {
+        if (directErr && (directErr.status === 501 || directErr.status === 503)) {
+          if (file.size > 4.2 * 1024 * 1024 && !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+            throw new Error(
+              "PDFs over 4 MB on Vercel require direct-to-storage upload via Supabase Storage (configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)."
+            );
+          }
+          shouldUseMultipart = true;
+        } else {
+          throw directErr;
+        }
+      }
+    }
+
+    if (shouldUseMultipart) {
+      const formData = new FormData();
+      formData.append("file", file);
+      created = await apiFetch("/api/dashboard/documents/upload?process_async=true", {
+        method: "POST",
+        body: formData,
+      });
+    }
+
     await pollDocumentUntilDone(created, file.name);
   } catch (err) {
     els.uploadStatusText.textContent = `Upload error: ${err.message}`;

@@ -5,6 +5,7 @@ import gc
 import logging
 from pathlib import Path
 import threading
+from typing import Optional
 from uuid import uuid4
 
 from fastapi import (
@@ -23,13 +24,18 @@ from backend.database.supabase_client import SupabaseConfigurationError, Supabas
 from backend.dependencies import get_owned_document, require_session_id
 from backend.models.schemas import (
     DeleteDocumentResponse,
+    DirectUploadCompleteRequest,
+    DirectUploadInitRequest,
+    DirectUploadInitResponse,
     DocumentListResponse,
     DocumentMetadata,
     DocumentStatus,
 )
+from backend.services.auth_store import get_auth_store
 from backend.services.embedding_manager import get_embedding_manager
 from backend.services.pdf_processor import PDFProcessingError, extract_and_chunk_pdf
 from backend.services.session_store import get_session_store
+from backend.services.storage_service import StorageServiceError, SupabasePDFStorage
 from backend.services.vector_store import get_vector_store
 from backend.utils.text_utils import sanitize_filename
 
@@ -38,8 +44,7 @@ logger = logging.getLogger("pagewise.upload")
 _INDEXING_SEMAPHORE = threading.BoundedSemaphore(1)
 
 
-def _validate_pdf_upload(filename: str, content: bytes) -> str:
-    """Validate uploaded PDF extension, magic bytes, and size limit."""
+def _validate_pdf_filename_and_size(filename: str, file_size_bytes: int) -> str:
     settings = get_settings()
     clean_name = sanitize_filename(filename)
     if not clean_name.lower().endswith(".pdf"):
@@ -47,23 +52,140 @@ def _validate_pdf_upload(filename: str, content: bytes) -> str:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only PDF files (.pdf) are supported.",
         )
-    if not content:
+    if file_size_bytes <= 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded PDF file is empty.",
         )
     max_bytes = settings.max_upload_size_mb * 1024 * 1024
-    if len(content) > max_bytes:
+    if file_size_bytes > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"PDF exceeds the {settings.max_upload_size_mb} MB limit.",
         )
+    return clean_name
+
+
+def _validate_pdf_upload(filename: str, content: bytes) -> str:
+    """Validate uploaded PDF extension, magic bytes, and size limit."""
+    clean_name = _validate_pdf_filename_and_size(filename, len(content))
     if not content.lstrip()[:5].startswith(b"%PDF-"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="File content does not appear to be a valid PDF.",
         )
     return clean_name
+
+
+def prepare_direct_upload(
+    session_id: str, payload: DirectUploadInitRequest
+) -> DirectUploadInitResponse:
+    """Create a presigned Supabase Storage URL for direct PDF upload bypassing serverless body caps."""
+    _validate_pdf_filename_and_size(payload.filename, payload.file_size_bytes)
+    storage = SupabasePDFStorage()
+    if not storage.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Direct-to-storage PDF upload requires Supabase Storage configuration.",
+        )
+    document_id = uuid4().hex
+    try:
+        target = storage.create_signed_upload(session_id, document_id)
+    except StorageServiceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+    return DirectUploadInitResponse(
+        document_id=target.document_id,
+        storage_path=target.storage_path,
+        signed_url=target.signed_url,
+        token=target.token,
+        method="PUT",
+        max_upload_size_mb=get_settings().max_upload_size_mb,
+    )
+
+
+def complete_direct_upload(
+    session_id: str,
+    payload: DirectUploadCompleteRequest,
+    background_tasks: BackgroundTasks,
+    *,
+    user_id: Optional[str] = None,
+) -> DocumentMetadata:
+    """Fetch a direct-uploaded PDF from storage, validate it, and run the RAG indexing pipeline."""
+    expected_path = SupabasePDFStorage.object_path(session_id, payload.document_id)
+    if payload.storage_path != expected_path:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: invalid storage path for the active session.",
+        )
+
+    storage = SupabasePDFStorage()
+    if not storage.is_available:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Persistent PDF storage is not available.",
+        )
+    try:
+        content = storage.download_pdf_bytes(session_id, payload.document_id)
+    except StorageServiceError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    clean_name = _validate_pdf_upload(payload.filename, content)
+    store = get_session_store()
+    pdf_path = store.save_pdf_bytes(session_id, payload.document_id, content)
+
+    initial_doc = DocumentMetadata(
+        document_id=payload.document_id,
+        session_id=session_id,
+        filename=clean_name,
+        file_size_bytes=len(content),
+        status=DocumentStatus.PENDING,
+        status_message="Uploaded. Queued for text extraction and indexing...",
+    )
+    store.upsert_document(initial_doc)
+    if user_id:
+        get_auth_store().record_activity(
+            user_id=user_id,
+            document_id=payload.document_id,
+            document_name=clean_name,
+            activity_type="Uploaded PDF",
+            detail=f"{len(content) // 1024 or 1} KB",
+        )
+
+    if payload.process_async and not get_settings().is_vercel:
+        background_tasks.add_task(
+            process_document_pipeline,
+            session_id,
+            payload.document_id,
+            pdf_path,
+            clean_name,
+        )
+        return initial_doc
+
+    return process_document_pipeline(session_id, payload.document_id, pdf_path, clean_name)
+
+
+def recover_pdf_for_retry(session_id: str, document_id: str, store) -> Path:
+    """Resolve local PDF path or recover bytes from Supabase Storage after ephemeral restarts."""
+    pdf_path = store.pdf_path(session_id, document_id)
+    if pdf_path.exists():
+        return pdf_path
+    storage = SupabasePDFStorage()
+    if storage.is_available:
+        try:
+            recovered = storage.download_pdf_bytes(session_id, document_id)
+            return store.save_pdf_bytes(session_id, document_id, recovered)
+        except StorageServiceError:
+            pass
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="Source PDF file is no longer available on disk (e.g. after an ephemeral server restart). Please delete and re-upload the PDF.",
+    )
 
 
 def process_document_pipeline(
@@ -218,6 +340,7 @@ async def upload_document(
     document_id = uuid4().hex
     store = get_session_store()
     pdf_path = store.save_pdf_bytes(session_id, document_id, content)
+    SupabasePDFStorage().upload_pdf_bytes(session_id, document_id, content)
 
     initial_doc = DocumentMetadata(
         document_id=document_id,
@@ -240,6 +363,29 @@ async def upload_document(
         return initial_doc
 
     return process_document_pipeline(session_id, document_id, pdf_path, clean_name)
+
+
+@router.post("/upload-url", response_model=DirectUploadInitResponse)
+def init_direct_upload(
+    payload: DirectUploadInitRequest,
+    session_id: str = Depends(require_session_id),
+) -> DirectUploadInitResponse:
+    """Prepare a presigned direct-to-storage upload URL for large PDFs."""
+    return prepare_direct_upload(session_id, payload)
+
+
+@router.post(
+    "/process-storage",
+    response_model=DocumentMetadata,
+    status_code=status.HTTP_201_CREATED,
+)
+def process_storage_upload(
+    payload: DirectUploadCompleteRequest,
+    background_tasks: BackgroundTasks,
+    session_id: str = Depends(require_session_id),
+) -> DocumentMetadata:
+    """Validate and index a PDF uploaded directly to persistent storage."""
+    return complete_direct_upload(session_id, payload, background_tasks)
 
 
 @router.get("", response_model=DocumentListResponse)
@@ -291,6 +437,7 @@ async def replace_document(
     store.clear_chat_history(session_id, document_id)
     store.clear_summaries(session_id, document_id)
     pdf_path = store.save_pdf_bytes(session_id, document_id, content)
+    SupabasePDFStorage().upload_pdf_bytes(session_id, document_id, content)
 
     reset_doc = DocumentMetadata(
         document_id=document_id,
@@ -325,12 +472,7 @@ def retry_document_indexing(
     """Safely retry indexing for a failed or stalled PDF whose file still exists on disk."""
     existing = get_owned_document(session_id, document_id)
     store = get_session_store()
-    pdf_path = store.pdf_path(session_id, document_id)
-    if not pdf_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Source PDF file is no longer available on disk (e.g. after an ephemeral server restart). Please delete and re-upload the PDF.",
-        )
+    pdf_path = recover_pdf_for_retry(session_id, document_id, store)
 
     get_vector_store().delete_document_chunks(session_id, document_id)
     queued_doc = existing.model_copy(
@@ -368,6 +510,7 @@ def delete_document(
 
     removed_chunks = vector_store.delete_document_chunks(session_id, document_id)
     deleted = store.delete_document(session_id, document_id)
+    SupabasePDFStorage().delete_pdf_object(session_id, document_id)
 
     return DeleteDocumentResponse(
         document_id=document_id,

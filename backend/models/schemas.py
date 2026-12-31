@@ -61,6 +61,34 @@ class DeleteDocumentResponse(BaseModel):
     message: str
 
 
+class DirectUploadInitRequest(BaseModel):
+    """Request a presigned direct-to-storage PDF upload URL."""
+
+    filename: str = Field(..., min_length=1, max_length=255)
+    file_size_bytes: int = Field(..., gt=0)
+
+
+class DirectUploadInitResponse(BaseModel):
+    """Presigned direct upload details bypassing serverless body-size caps."""
+
+    document_id: str
+    storage_path: str
+    signed_url: str
+    token: str = ""
+    method: str = "PUT"
+    max_upload_size_mb: int
+
+
+class DirectUploadCompleteRequest(BaseModel):
+    """Notify backend to validate, extract, embed, and index an uploaded storage PDF."""
+
+    document_id: str = Field(..., min_length=8, max_length=128)
+    filename: str = Field(..., min_length=1, max_length=255)
+    storage_path: str = Field(..., min_length=3, max_length=512)
+    file_size_bytes: int = Field(..., gt=0)
+    process_async: bool = True
+
+
 class SourceReference(BaseModel):
     """Citation referencing a retrieved chunk from the PDF."""
 

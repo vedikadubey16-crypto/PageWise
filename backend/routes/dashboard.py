@@ -33,14 +33,24 @@ from backend.models.schemas import (
     ConceptsRequest,
     ConceptsResponse,
     DeleteDocumentResponse,
+    DirectUploadCompleteRequest,
+    DirectUploadInitRequest,
+    DirectUploadInitResponse,
     DocumentMetadata,
     DocumentStatus,
     SummaryRequest,
     SummaryResponse,
 )
 from backend.routes.quiz import _to_public_view
-from backend.routes.upload import _validate_pdf_upload, process_document_pipeline
+from backend.routes.upload import (
+    _validate_pdf_upload,
+    complete_direct_upload,
+    prepare_direct_upload,
+    process_document_pipeline,
+    recover_pdf_for_retry,
+)
 from backend.services.auth_store import get_auth_store
+from backend.services.storage_service import SupabasePDFStorage
 from backend.services.llm_client import (
     LLMConfigurationError,
     LLMInvocationError,
@@ -492,6 +502,7 @@ async def dashboard_upload_document(
     document_id = uuid4().hex
     store = get_session_store()
     pdf_path = store.save_pdf_bytes(session_id, document_id, content)
+    SupabasePDFStorage().upload_pdf_bytes(session_id, document_id, content)
 
     initial_doc = DocumentMetadata(
         document_id=document_id,
@@ -521,6 +532,34 @@ async def dashboard_upload_document(
     return process_document_pipeline(session_id, document_id, pdf_path, clean_name)
 
 
+@router.post("/documents/upload-url", response_model=DirectUploadInitResponse)
+def dashboard_init_direct_upload(
+    payload: DirectUploadInitRequest,
+    user: UserPublic = Depends(require_authenticated_user),
+) -> DirectUploadInitResponse:
+    """Issue a presigned direct-to-storage upload URL for authenticated user PDFs."""
+    return prepare_direct_upload(_user_session_id(user), payload)
+
+
+@router.post(
+    "/documents/process-storage",
+    response_model=DocumentMetadata,
+    status_code=status.HTTP_201_CREATED,
+)
+def dashboard_process_storage_upload(
+    payload: DirectUploadCompleteRequest,
+    background_tasks: BackgroundTasks,
+    user: UserPublic = Depends(require_authenticated_user),
+) -> DocumentMetadata:
+    """Validate and index a user PDF uploaded directly to persistent Supabase Storage."""
+    return complete_direct_upload(
+        _user_session_id(user),
+        payload,
+        background_tasks,
+        user_id=user.user_id,
+    )
+
+
 @router.get("/documents/{document_id}/status", response_model=DocumentMetadata)
 def dashboard_document_status(
     document_id: str,
@@ -540,12 +579,7 @@ def dashboard_retry_document(
     session_id = _user_session_id(user)
     existing = get_owned_document(session_id, document_id)
     store = get_session_store()
-    pdf_path = store.pdf_path(session_id, document_id)
-    if not pdf_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Source PDF file is no longer available on disk (e.g. after an ephemeral server restart). Please delete and re-upload the PDF.",
-        )
+    pdf_path = recover_pdf_for_retry(session_id, document_id, store)
 
     get_vector_store().delete_document_chunks(session_id, document_id)
     queued_doc = existing.model_copy(
@@ -580,6 +614,7 @@ def dashboard_delete_document(
     doc = get_owned_document(session_id, document_id)
     removed_chunks = get_vector_store().delete_document_chunks(session_id, document_id)
     deleted = get_session_store().delete_document(session_id, document_id)
+    SupabasePDFStorage().delete_pdf_object(session_id, document_id)
     get_auth_store().record_activity(
         user_id=user.user_id,
         document_id=document_id,

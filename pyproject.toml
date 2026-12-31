@@ -38,3 +38,6 @@ torch = [
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.vercel]
+entrypoint = "backend.main:app"

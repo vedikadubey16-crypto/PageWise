@@ -7,6 +7,8 @@ import threading
 from typing import TYPE_CHECKING, Optional
 
 from backend.config import get_settings
+from backend.database.repositories import SupabaseVectorChunkRepository
+from backend.database.supabase_client import resolve_supabase_repository
 from backend.services.pdf_processor import ProcessedChunk
 from backend.utils.text_utils import chunk_batches
 
@@ -54,22 +56,122 @@ class VectorStore:
         settings = get_settings()
         self._persist_dir = persist_dir or settings.resolved_chroma_dir
         self._collection_name = collection_name or settings.chroma_collection_name
-        self._persist_dir.mkdir(parents=True, exist_ok=True)
-        self._client = chromadb.PersistentClient(
-            path=str(self._persist_dir),
-            settings=ChromaSettings(anonymized_telemetry=False),
-        )
+        chroma_settings = ChromaSettings(anonymized_telemetry=False)
+
+        self._is_remote_client = False
+        chroma_api_key = (getattr(settings, "chroma_api_key", "") or "").strip()
+        chroma_host = (getattr(settings, "chroma_host", "") or "").strip()
+
+        if persist_dir is None and chroma_api_key:
+            self._is_remote_client = True
+            self._client = chromadb.CloudClient(
+                api_key=chroma_api_key,
+                tenant=(settings.chroma_tenant or "").strip() or None,
+                database=(settings.chroma_database or "").strip() or None,
+                settings=chroma_settings,
+            )
+            mode = "cloud"
+        elif persist_dir is None and chroma_host:
+            self._is_remote_client = True
+            self._client = chromadb.HttpClient(
+                host=chroma_host,
+                port=int(settings.chroma_port or 8000),
+                ssl=bool(settings.chroma_ssl),
+                settings=chroma_settings,
+            )
+            mode = "http"
+        else:
+            self._persist_dir.mkdir(parents=True, exist_ok=True)
+            self._client = chromadb.PersistentClient(
+                path=str(self._persist_dir),
+                settings=chroma_settings,
+            )
+            mode = "persistent"
+
         self._collection: "Collection" = self._client.get_or_create_collection(
             name=self._collection_name,
             metadata={"hnsw:space": "cosine"},
         )
         self._lock = threading.RLock()
         logger.info(
-            "Initialized ChromaDB VectorStore: persist_dir=%s collection=%s existing_vectors=%d",
+            "Initialized ChromaDB VectorStore (%s): persist_dir=%s collection=%s existing_vectors=%d",
+            mode,
             self._persist_dir,
             self._collection_name,
             self._collection.count(),
         )
+
+    def _chunk_repo(self) -> Optional[SupabaseVectorChunkRepository]:
+        if self._is_remote_client:
+            return None
+        return resolve_supabase_repository(None, SupabaseVectorChunkRepository)
+
+    def _ensure_document_hydrated(self, session_id: str, document_id: str) -> int:
+        """Ensure a document's vectors exist in ChromaDB, hydrating from Supabase if /tmp reset."""
+        where_filter = _build_where_filter(session_id, document_id)
+        with self._lock:
+            existing = self._collection.get(where=where_filter, include=[])
+            local_count = len(existing.get("ids") or [])
+            if local_count > 0:
+                return local_count
+
+        repo = self._chunk_repo()
+        if repo is None:
+            return 0
+        persisted_rows = repo.get_document_chunks(session_id, document_id)
+        if not persisted_rows:
+            return 0
+
+        hydrated_chunks: list[ProcessedChunk] = []
+        hydrated_embeddings: list[list[float]] = []
+        for row in persisted_rows:
+            emb = row.get("embedding")
+            if not isinstance(emb, list) or not emb:
+                continue
+            hydrated_chunks.append(
+                ProcessedChunk(
+                    chunk_id=str(row["chunk_id"]),
+                    document_id=str(row["document_id"]),
+                    document_name=str(row["document_name"]),
+                    session_id=str(row["session_id"]),
+                    page_number=int(row["page_number"]),
+                    chunk_index=int(row["chunk_index"]),
+                    text=str(row["text"]),
+                )
+            )
+            hydrated_embeddings.append([float(x) for x in emb])
+
+        if not hydrated_chunks:
+            return 0
+
+        paired = list(zip(hydrated_chunks, hydrated_embeddings))
+        with self._lock:
+            for batch in chunk_batches(paired, batch_size=256):
+                batch_chunks = [item[0] for item in batch]
+                batch_embeddings = [item[1] for item in batch]
+                self._collection.upsert(
+                    ids=[c.chunk_id for c in batch_chunks],
+                    embeddings=batch_embeddings,
+                    documents=[c.text for c in batch_chunks],
+                    metadatas=[
+                        {
+                            "session_id": c.session_id,
+                            "document_id": c.document_id,
+                            "document_name": c.document_name,
+                            "page_number": c.page_number,
+                            "chunk_id": c.chunk_id,
+                            "chunk_index": c.chunk_index,
+                        }
+                        for c in batch_chunks
+                    ],
+                )
+        logger.info(
+            "Hydrated %d persistent vectors into ChromaDB for document_id=%s session_id=%s",
+            len(hydrated_chunks),
+            document_id,
+            session_id,
+        )
+        return len(hydrated_chunks)
 
     @property
     def collection_name(self) -> str:
@@ -84,10 +186,7 @@ class VectorStore:
             return self._collection.count()
 
     def count_document_chunks(self, session_id: str, document_id: str) -> int:
-        where_filter = _build_where_filter(session_id, document_id)
-        with self._lock:
-            existing = self._collection.get(where=where_filter, include=[])
-            return len(existing.get("ids") or [])
+        return self._ensure_document_hydrated(session_id, document_id)
 
     def upsert_chunks(
         self,
@@ -124,6 +223,23 @@ class VectorStore:
                         for c in batch_chunks
                     ],
                 )
+        repo = self._chunk_repo()
+        if repo is not None:
+            repo.upsert_document_chunks(
+                [
+                    {
+                        "chunk_id": c.chunk_id,
+                        "session_id": c.session_id,
+                        "document_id": c.document_id,
+                        "document_name": c.document_name,
+                        "page_number": c.page_number,
+                        "chunk_index": c.chunk_index,
+                        "text": c.text,
+                        "embedding": emb,
+                    }
+                    for c, emb in paired
+                ]
+            )
         logger.info(
             "Upserted chunks into ChromaDB: document_id=%s session_id=%s collection=%s persist_dir=%s stored_chunks=%d",
             chunks[0].document_id,
@@ -143,9 +259,8 @@ class VectorStore:
     ) -> list[StoredChunk]:
         """Perform cosine similarity search strictly scoped to one user session & document."""
         where_filter = _build_where_filter(session_id, document_id)
+        available_count = self._ensure_document_hydrated(session_id, document_id)
         with self._lock:
-            existing = self._collection.get(where=where_filter, include=[])
-            available_count = len(existing.get("ids", []))
             if available_count == 0:
                 logger.warning(
                     "Similarity search found 0 chunks: document_id=%s session_id=%s collection=%s persist_dir=%s total_collection_vectors=%d",
@@ -192,6 +307,7 @@ class VectorStore:
 
     def get_document_chunks(self, session_id: str, document_id: str) -> list[StoredChunk]:
         """Return all chunks for a document in reading order (page_number, chunk_index)."""
+        self._ensure_document_hydrated(session_id, document_id)
         where_filter = _build_where_filter(session_id, document_id)
         with self._lock:
             results = self._collection.get(
@@ -246,7 +362,10 @@ class VectorStore:
             count = len(existing.get("ids", []))
             if count > 0:
                 self._collection.delete(where=where_filter)
-            return count
+        repo = self._chunk_repo()
+        if repo is not None:
+            repo.delete_document_chunks(session_id, document_id)
+        return count
 
 
 _store_lock = threading.Lock()

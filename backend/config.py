@@ -110,12 +110,18 @@ class Settings(BaseSettings):
         default=1.5, ge=0.0, le=30.0, validation_alias="LLM_RETRY_BASE_DELAY_SECONDS"
     )
 
-    # Embedding & Vector DB configuration (local SentenceTransformer)
+    # Embedding & Vector DB configuration (local SentenceTransformer + ChromaDB)
     embedding_model: str = Field(default="all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
     chroma_persist_dir: str = Field(default="chroma_db", validation_alias="CHROMA_PERSIST_DIR")
     chroma_collection_name: str = Field(
         default="pagewise_documents", validation_alias="CHROMA_COLLECTION_NAME"
     )
+    chroma_host: str = Field(default="", validation_alias="CHROMA_HOST")
+    chroma_port: int = Field(default=8000, validation_alias="CHROMA_PORT")
+    chroma_ssl: bool = Field(default=False, validation_alias="CHROMA_SSL")
+    chroma_api_key: str = Field(default="", validation_alias="CHROMA_API_KEY")
+    chroma_tenant: str = Field(default="", validation_alias="CHROMA_TENANT")
+    chroma_database: str = Field(default="", validation_alias="CHROMA_DATABASE")
 
     # Chunking, Retrieval & Summarization parameters
     chunk_size: int = Field(default=1000, validation_alias="CHUNK_SIZE")
@@ -141,6 +147,9 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = Field(
         default="", validation_alias="SUPABASE_SERVICE_ROLE_KEY"
     )
+    supabase_storage_bucket: str = Field(
+        default="pagewise-pdfs", validation_alias="SUPABASE_STORAGE_BUCKET"
+    )
 
     # Authentication & OTP configuration
     auth_secret_key: str = Field(default="", validation_alias="AUTH_SECRET_KEY")
@@ -148,6 +157,9 @@ class Settings(BaseSettings):
     otp_resend_cooldown_seconds: int = Field(
         default=60, validation_alias="OTP_RESEND_COOLDOWN_SECONDS"
     )
+    resend_api_key: str = Field(default="", validation_alias="RESEND_API_KEY")
+    resend_from_email: str = Field(default="", validation_alias="RESEND_FROM_EMAIL")
+    resend_from_name: str = Field(default="PageWise", validation_alias="RESEND_FROM_NAME")
     smtp_host: str = Field(default="", validation_alias="SMTP_HOST")
     smtp_port: int = Field(default=587, validation_alias="SMTP_PORT")
     smtp_user: str = Field(default="", validation_alias="SMTP_USER")
@@ -206,6 +218,19 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return (self.app_env or "").strip().lower() in {"prod", "production"}
+
+    @property
+    def is_resend_configured(self) -> bool:
+        key = (self.resend_api_key or "").strip()
+        return bool(key and not key.lower().startswith("your_resend_"))
+
+    @property
+    def effective_resend_from_email(self) -> str:
+        return (
+            (self.resend_from_email or "").strip()
+            or (self.smtp_from_email or "").strip()
+            or (self.smtp_from or "").strip()
+        )
 
     @property
     def effective_smtp_from_email(self) -> str:

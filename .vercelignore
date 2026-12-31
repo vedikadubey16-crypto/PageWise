@@ -33,13 +33,10 @@ htmlcov/
 /chroma_db/
 /tests/
 /frontend/
-/backend/
-/pyproject.toml
-/uv.lock
-/requirements.txt
-/requirements-dev.txt
+/scripts/
 /render.yaml
 /.vercel_dist/
+/requirements-dev.txt
 /.env
 /.env.*
 !/.env.example

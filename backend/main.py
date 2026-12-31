@@ -44,14 +44,16 @@ async def lifespan(_app: FastAPI):
     settings.resolved_data_dir.mkdir(parents=True, exist_ok=True)
     settings.resolved_chroma_dir.mkdir(parents=True, exist_ok=True)
     logger.info(
-        "PageWise startup: env=%s production=%s render=%s data_dir=%s chroma_dir=%s embedding_model=%s groq_configured=%s smtp_configured=%s auth_secret_configured=%s",
+        "PageWise startup: env=%s production=%s vercel=%s render=%s data_dir=%s chroma_dir=%s embedding_model=%s groq_configured=%s resend_configured=%s smtp_configured=%s auth_secret_configured=%s",
         settings.app_env,
         settings.is_production,
+        settings.is_vercel,
         settings.is_render,
         settings.resolved_data_dir,
         settings.resolved_chroma_dir,
         settings.embedding_model,
         settings.is_groq_configured,
+        settings.is_resend_configured,
         settings.is_smtp_configured,
         settings.is_auth_secret_configured,
     )
@@ -67,9 +69,9 @@ async def lifespan(_app: FastAPI):
         logger.warning(
             "AUTH_SECRET_KEY is not configured in production; sessions may be invalidated across restarts."
         )
-    if settings.is_production and not settings.is_smtp_configured:
+    if settings.is_production and not (settings.is_resend_configured or settings.is_smtp_configured):
         logger.warning(
-            "SMTP is not configured in production; OTP email delivery will fail instead of using dev console mode."
+            "Neither RESEND_API_KEY nor SMTP is configured in production; OTP email delivery will fail instead of using dev console mode."
         )
     if has_any_supabase_config():
         ready = is_supabase_ready(force_refresh=True)

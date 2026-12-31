@@ -719,3 +719,96 @@ class SupabaseQuizRepository:
             )
             for row in quiz_rows
         ]
+
+
+class SupabaseVectorChunkRepository:
+    """Optional persistent vector-chunk backing store for rehydrating ChromaDB on serverless cold starts."""
+
+    _missing_table_logged: bool = False
+
+    def __init__(self, client: Optional[Any] = None) -> None:
+        self._client = client
+
+    def _sb(self) -> Any:
+        return self._client or get_supabase_client()
+
+    @classmethod
+    def _handle_chunk_error(cls, operation: str, exc: Exception) -> None:
+        if _is_missing_table_error(exc):
+            if not cls._missing_table_logged:
+                cls._missing_table_logged = True
+                logger.warning(
+                    "Supabase table 'document_chunks' is missing during %s. Apply backend/database/migrations/003_persistent_vector_chunks.sql for persistent ChromaDB hydration across serverless restarts.",
+                    operation,
+                )
+            return
+        safe_err = sanitize_supabase_error(exc)
+        logger.warning("Persistent vector chunk sync skipped (%s): %s", operation, safe_err)
+
+    def _resolve_user_id(self, session_id: str) -> Optional[str]:
+        if not session_id.startswith("user_"):
+            return None
+        candidate = session_id[len("user_") :].strip()
+        return candidate or None
+
+    def upsert_document_chunks(self, rows: list[dict]) -> int:
+        if not rows:
+            return 0
+        try:
+            sb = self._sb()
+            uid = self._resolve_user_id(str(rows[0]["session_id"]))
+            payload_rows = [
+                {
+                    "chunk_id": str(r["chunk_id"]),
+                    "session_id": str(r["session_id"]),
+                    "document_id": str(r["document_id"]),
+                    "user_id": uid,
+                    "document_name": str(r["document_name"]),
+                    "page_number": int(r["page_number"]),
+                    "chunk_index": int(r["chunk_index"]),
+                    "text": str(r["text"]),
+                    "embedding": list(r["embedding"]),
+                }
+                for r in rows
+            ]
+            batch_size = 64
+            for i in range(0, len(payload_rows), batch_size):
+                sb.table("document_chunks").upsert(
+                    payload_rows[i : i + batch_size],
+                    on_conflict="chunk_id",
+                ).execute()
+            return len(payload_rows)
+        except Exception as exc:
+            self._handle_chunk_error("upsert_document_chunks", exc)
+            return 0
+
+    def get_document_chunks(self, session_id: str, document_id: str) -> list[dict]:
+        try:
+            resp = (
+                self._sb()
+                .table("document_chunks")
+                .select("*")
+                .eq("session_id", session_id)
+                .eq("document_id", document_id)
+                .order("page_number", desc=False)
+                .execute()
+            )
+            rows = list(resp.data or [])
+            rows.sort(key=lambda r: (int(r.get("page_number", 0)), int(r.get("chunk_index", 0))))
+            return rows
+        except Exception as exc:
+            self._handle_chunk_error("get_document_chunks", exc)
+            return []
+
+    def delete_document_chunks(self, session_id: str, document_id: str) -> None:
+        try:
+            (
+                self._sb()
+                .table("document_chunks")
+                .delete()
+                .eq("session_id", session_id)
+                .eq("document_id", document_id)
+                .execute()
+            )
+        except Exception as exc:
+            self._handle_chunk_error("delete_document_chunks", exc)

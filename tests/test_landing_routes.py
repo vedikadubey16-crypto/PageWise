@@ -123,13 +123,16 @@ def test_vercelignore_preserves_landing_and_app_ui_assets():
         "app_ui/assets/css/dashboard.css",
         "app_ui/assets/js/dashboard.js",
         "app_ui/assets/images/pagewise-mascot.gif",
-        "scripts/build_vercel.mjs",
+        "backend/main.py",
+        "pyproject.toml",
+        "uv.lock",
+        "requirements.txt",
         "vercel.json",
     ]
     for path in required_in_bundle:
         assert not _matches_vercelignore(path, patterns), f"{path} is unexpectedly excluded by .vercelignore"
 
-    excluded_dev_and_heavy_backend_paths = [
+    excluded_dev_paths = [
         "index.html",
         "src/App.tsx",
         "public/assets/liquid-texture.webp",
@@ -137,17 +140,24 @@ def test_vercelignore_preserves_landing_and_app_ui_assets():
         "tests/test_landing_routes.py",
         "data/sample.pdf",
         "chroma_db/chroma.sqlite3",
-        "backend/main.py",
-        "pyproject.toml",
-        "uv.lock",
-        "requirements.txt",
+        "scripts/build_vercel.mjs",
+        "render.yaml",
+        "notebooks/explore.ipynb",
+        ".cache/huggingface/hub",
         ".env",
     ]
-    for path in excluded_dev_and_heavy_backend_paths:
+    for path in excluded_dev_paths:
         assert _matches_vercelignore(path, patterns), f"{path} should be excluded by .vercelignore"
 
 
 def test_app_config_and_cors_configuration(isolated_env, monkeypatch):
+    # Default single-domain Vercel/localhost mode uses same-origin relative URLs (backendUrl == "")
+    app_default = create_app()
+    with TestClient(app_default) as client:
+        default_cfg = client.get("/app-config.js")
+        assert default_cfg.status_code == 200
+        assert '"backendUrl": ""' in default_cfg.text
+
     monkeypatch.setenv("BACKEND_API_URL", "https://pagewise-api.onrender.com/api/")
     monkeypatch.setenv("CORS_ORIGINS", "https://pagewise.vercel.app/, http://localhost:8000")
     get_settings.cache_clear()
@@ -176,48 +186,15 @@ def test_app_config_and_cors_configuration(isolated_env, monkeypatch):
         assert preflight.headers.get("access-control-allow-credentials") == "true"
 
 
-def test_vercel_static_build_outputs_lightweight_frontend_under_limit():
-    node_bin = shutil.which("node") or str(
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe"
-    )
-    assert Path(node_bin).is_file(), "Node.js is required to test scripts/build_vercel.mjs"
+def test_single_domain_vercel_fastapi_config():
+    import tomllib
 
-    # Also verify BACKEND_URL fallback and stripping of accidental /api suffix & missing scheme
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in {"BACKEND_API_URL", "PAGEWISE_BACKEND_URL", "NEXT_PUBLIC_API_URL", "VITE_API_BASE_URL", "API_BASE_URL"}
-    }
-    env["BACKEND_URL"] = "pagewise-api.onrender.com/api/"
-    res = subprocess.run(
-        [node_bin, str(PROJECT_ROOT / "scripts" / "build_vercel.mjs")],
-        cwd=str(PROJECT_ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert "[PageWise Vercel Build]" in res.stdout
+    vercel_cfg = json.loads((PROJECT_ROOT / "vercel.json").read_text(encoding="utf-8"))
+    assert vercel_cfg["framework"] == "fastapi"
+    assert vercel_cfg["fluid"] is True
 
-    out_dir = PROJECT_ROOT / ".vercel_dist"
-    try:
-        total_bytes = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
-        assert 0 < total_bytes < 10 * 1024 * 1024  # Strictly << 500 MB
-
-        assert not list(out_dir.rglob("*.py"))
-        assert (out_dir / "index.html").is_file()
-        assert (out_dir / "login.html").is_file()
-        assert (out_dir / "verify-otp.html").is_file()
-        assert (out_dir / "dashboard.html").is_file()
-        cfg_text = (out_dir / "app-config.js").read_text(encoding="utf-8")
-        assert cfg_text.strip().endswith(";")
-        assert '"backendUrl":"https://pagewise-api.onrender.com"' in cfg_text
-
-        pub = json.loads((out_dir / "api" / "public-config").read_text(encoding="utf-8"))
-        assert pub["backend_url"] == "https://pagewise-api.onrender.com"
-        assert pub["app_url"] == "/login"
-    finally:
-        shutil.rmtree(out_dir, ignore_errors=True)
+    pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["tool"]["vercel"]["entrypoint"] == "backend.main:app"
 
 
 def test_static_paths_resolve_independently_of_cwd(monkeypatch, tmp_path: Path, isolated_env):

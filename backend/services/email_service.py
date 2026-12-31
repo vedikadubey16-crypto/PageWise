@@ -1,4 +1,4 @@
-"""Email delivery service for OTP verification codes (SMTP TLS/SSL or dev fallback)."""
+"""Email delivery service for OTP verification codes (Resend HTTPS API, SMTP fallback, or dev fallback)."""
 
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -8,15 +8,19 @@ from pathlib import Path
 import smtplib
 import ssl
 
+import httpx
+
 from backend.config import get_settings
 
 logger = logging.getLogger("pagewise.email")
 
 _SMTP_TIMEOUT_SECONDS = 20
+_RESEND_TIMEOUT_SECONDS = 20.0
+_RESEND_API_URL = "https://api.resend.com/emails"
 
 
 class EmailDeliveryError(RuntimeError):
-    """Raised when SMTP email delivery fails or is misconfigured."""
+    """Raised when OTP email delivery fails or is misconfigured."""
 
 
 def _sanitize_smtp_detail(exc: Exception, *secrets: str) -> str:
@@ -47,14 +51,98 @@ def _build_from_header(from_email: str, from_name: str) -> str:
     return clean_email
 
 
-def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register") -> str:
-    """Deliver a 6-digit OTP via SMTP when configured, else record to dev log in development."""
-    settings = get_settings()
-    host = settings.smtp_host.strip()
-    port = int(settings.smtp_port or 587)
-    user = settings.smtp_user.strip()
-    password = _normalize_smtp_password(host, settings.smtp_password)
+def _send_via_resend(
+    *,
+    api_key: str,
+    from_header: str,
+    recipient_email: str,
+    subject: str,
+    text_body: str,
+    otp_code: str,
+    expiry_minutes: int,
+    purpose: str,
+) -> str:
+    if not from_header or from_header.endswith("@pagewise.local"):
+        raise EmailDeliveryError(
+            "Email delivery is misconfigured. Set RESEND_FROM_EMAIL to a verified Resend sender."
+        )
 
+    html_body = (
+        "<div style=\"font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;\">"
+        "<h2 style=\"color:#14112B;margin:0 0 12px;\">PageWise Verification Code</h2>"
+        "<p style=\"color:#475569;font-size:15px;line-height:1.5;\">"
+        "Enter the 6-digit code below to continue:</p>"
+        f"<div style=\"font-size:32px;font-weight:700;letter-spacing:6px;color:#5B21B6;"
+        "background:#F5F3FF;border:1px solid #DDD6FE;border-radius:10px;padding:16px;text-align:center;"
+        f"margin:16px 0;\">{otp_code}</div>"
+        f"<p style=\"color:#64748B;font-size:13px;\">This code expires in {expiry_minutes} minutes. "
+        "If you did not request this code, you can safely ignore this message.</p>"
+        "</div>"
+    )
+    payload = {
+        "from": from_header,
+        "to": [recipient_email],
+        "subject": subject,
+        "text": text_body,
+        "html": html_body,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        resp = httpx.post(
+            _RESEND_API_URL,
+            json=payload,
+            headers=headers,
+            timeout=_RESEND_TIMEOUT_SECONDS,
+        )
+    except httpx.TimeoutException as exc:
+        logger.error("Resend HTTPS request timed out after %ss.", _RESEND_TIMEOUT_SECONDS)
+        raise EmailDeliveryError(
+            "Timed out connecting to the email service. Please try again shortly."
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.error(
+            "Resend HTTPS delivery failed (%s): %s",
+            type(exc).__name__,
+            _sanitize_smtp_detail(exc, api_key, otp_code),
+        )
+        raise EmailDeliveryError(
+            "Unable to deliver verification email right now. Please try again later."
+        ) from exc
+
+    if resp.status_code >= 400:
+        err_msg = ""
+        try:
+            err_json = resp.json()
+            err_msg = str(err_json.get("message") or err_json.get("error") or "")
+        except Exception:
+            err_msg = resp.text[:200]
+        safe_msg = _sanitize_smtp_detail(RuntimeError(err_msg), api_key, otp_code)
+        logger.error(
+            "Resend API rejected OTP email (status=%s to=%s purpose=%s detail=%s).",
+            resp.status_code,
+            recipient_email,
+            purpose,
+            safe_msg,
+        )
+        if resp.status_code in (401, 403):
+            raise EmailDeliveryError(
+                "Email service authentication failed. Verify RESEND_API_KEY and RESEND_FROM_EMAIL."
+            )
+        raise EmailDeliveryError(
+            "Unable to deliver verification email right now. Please verify sender configuration."
+        )
+
+    logger.info("OTP email delivered via Resend HTTPS API to=%s purpose=%s", recipient_email, purpose)
+    return "resend"
+
+
+def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register") -> str:
+    """Deliver a 6-digit OTP via Resend HTTPS API, SMTP fallback, or local dev outbox."""
+    settings = get_settings()
     subject = (
         "PageWise — Verify your email address"
         if purpose == "register"
@@ -65,6 +153,27 @@ def send_otp_email(recipient_email: str, otp_code: str, purpose: str = "register
         f"This code expires in {settings.otp_expiry_minutes} minutes.\n"
         "If you did not request this code, you can safely ignore this message."
     )
+
+    if settings.is_resend_configured:
+        from_header = _build_from_header(
+            settings.effective_resend_from_email,
+            settings.resend_from_name,
+        )
+        return _send_via_resend(
+            api_key=settings.resend_api_key.strip(),
+            from_header=from_header,
+            recipient_email=recipient_email,
+            subject=subject,
+            text_body=body,
+            otp_code=otp_code,
+            expiry_minutes=settings.otp_expiry_minutes,
+            purpose=purpose,
+        )
+
+    host = settings.smtp_host.strip()
+    port = int(settings.smtp_port or 587)
+    user = settings.smtp_user.strip()
+    password = _normalize_smtp_password(host, settings.smtp_password)
 
     if host:
         if not user or not password:

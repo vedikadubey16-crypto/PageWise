@@ -227,3 +227,62 @@ def test_smtp_timeout_and_connection_error_logs_sanitized_diagnostic(
     assert "port=465" in caplog.text
     assert secret_pw not in caplog.text
     assert otp not in caplog.text
+
+
+def test_resend_https_api_otp_delivery_and_secret_redaction(
+    isolated_env, monkeypatch, caplog
+):
+    import httpx
+
+    secret_key = "re_test_super_secret_key_123"
+    otp = "556677"
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("RESEND_API_KEY", secret_key)
+    monkeypatch.setenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+    monkeypatch.setenv("RESEND_FROM_NAME", "PageWise")
+    monkeypatch.setenv("SMTP_HOST", "")
+    get_settings.cache_clear()
+
+    captured = {}
+
+    class _FakeResendResponse:
+        status_code = 200
+        text = '{"id":"email_123"}'
+
+        @staticmethod
+        def json():
+            return {"id": "email_123"}
+
+    def _fake_post(url, json=None, headers=None, timeout=20.0):
+        captured["url"] = url
+        captured["json"] = json
+        captured["headers"] = headers
+        captured["timeout"] = timeout
+        return _FakeResendResponse()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    mode = send_otp_email("student@example.edu", otp, purpose="register")
+    assert mode == "resend"
+    assert captured["url"] == "https://api.resend.com/emails"
+    assert captured["headers"]["Authorization"] == f"Bearer {secret_key}"
+    assert captured["json"]["from"] == "PageWise <onboarding@resend.dev>"
+    assert captured["json"]["to"] == ["student@example.edu"]
+    assert otp in captured["json"]["text"]
+    assert otp in captured["json"]["html"]
+
+    class _FakeFailResponse:
+        status_code = 403
+        text = f"Invalid api key {secret_key} for otp={otp}"
+
+        @staticmethod
+        def json():
+            return {"message": f"Invalid api key {secret_key} for otp={otp}"}
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **kw: _FakeFailResponse())
+    with caplog.at_level(logging.ERROR, logger="pagewise.email"):
+        with pytest.raises(EmailDeliveryError, match="RESEND_API_KEY"):
+            send_otp_email("student@example.edu", otp, purpose="register")
+
+    assert secret_key not in caplog.text
+    assert otp not in caplog.text
