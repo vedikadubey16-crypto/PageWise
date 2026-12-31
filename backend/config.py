@@ -226,11 +226,15 @@ class Settings(BaseSettings):
 
     @property
     def effective_resend_from_email(self) -> str:
-        return (
-            (self.resend_from_email or "").strip()
-            or (self.smtp_from_email or "").strip()
-            or (self.smtp_from or "").strip()
-        )
+        explicit = (self.resend_from_email or "").strip()
+        if explicit:
+            return explicit
+        fallback = (self.smtp_from_email or "").strip() or (self.smtp_from or "").strip()
+        if fallback and "@" in fallback:
+            domain = fallback.rsplit("@", 1)[-1].rstrip(">").strip().lower()
+            if domain not in {"gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com"}:
+                return fallback
+        return "onboarding@resend.dev"
 
     @property
     def effective_smtp_from_email(self) -> str:

@@ -286,3 +286,31 @@ def test_resend_https_api_otp_delivery_and_secret_redaction(
 
     assert secret_key not in caplog.text
     assert otp not in caplog.text
+
+
+def test_resend_ignores_gmail_smtp_from_fallback_when_resend_from_unset(isolated_env, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_test_key_456")
+    monkeypatch.setenv("RESEND_FROM_EMAIL", "")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "student@gmail.com")
+    get_settings.cache_clear()
+
+    captured = {}
+
+    class _OkResp:
+        status_code = 200
+        text = '{"id":"ok"}'
+
+        @staticmethod
+        def json():
+            return {"id": "ok"}
+
+    def _fake_post(url, json=None, headers=None, timeout=20.0):
+        captured["from"] = json["from"]
+        return _OkResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    assert send_otp_email("student@gmail.com", "123456", purpose="register") == "resend"
+    assert captured["from"] == "PageWise <onboarding@resend.dev>"
