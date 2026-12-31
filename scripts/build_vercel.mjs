@@ -7,17 +7,34 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, "..");
 const OUT_DIR = path.join(ROOT_DIR, ".vercel_dist");
 
+function normalizeBackendUrl(raw) {
+  let value = String(raw || "").trim();
+  if (!value) return "";
+  if (!/^https?:\/\//i.test(value)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(value);
+    value = `${isLocal ? "http" : "https"}://${value}`;
+  }
+  value = value.replace(/\/+$/, "");
+  value = value.replace(/\/api(?:\/auth)?$/i, "");
+  return value.replace(/\/+$/, "");
+}
+
 function resolveBackendUrl() {
   const candidates = [
     process.env.BACKEND_API_URL,
+    process.env.BACKEND_URL,
     process.env.PAGEWISE_BACKEND_URL,
+    process.env.RENDER_EXTERNAL_URL,
     process.env.NEXT_PUBLIC_API_URL,
     process.env.VITE_API_BASE_URL,
     process.env.API_BASE_URL,
   ];
   for (const candidate of candidates) {
     if (typeof candidate === "string" && candidate.trim()) {
-      return candidate.trim().replace(/\/+$/, "");
+      const normalized = normalizeBackendUrl(candidate);
+      if (normalized) {
+        return normalized;
+      }
     }
   }
   return "";

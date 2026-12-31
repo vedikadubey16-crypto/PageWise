@@ -148,7 +148,7 @@ def test_vercelignore_preserves_landing_and_app_ui_assets():
 
 
 def test_app_config_and_cors_configuration(isolated_env, monkeypatch):
-    monkeypatch.setenv("BACKEND_API_URL", "https://pagewise-api.onrender.com/")
+    monkeypatch.setenv("BACKEND_API_URL", "https://pagewise-api.onrender.com/api/")
     monkeypatch.setenv("CORS_ORIGINS", "https://pagewise.vercel.app/, http://localhost:8000")
     get_settings.cache_clear()
 
@@ -158,6 +158,7 @@ def test_app_config_and_cors_configuration(isolated_env, monkeypatch):
         assert cfg_js.status_code == 200
         assert "application/javascript" in cfg_js.headers["content-type"]
         assert "https://pagewise-api.onrender.com" in cfg_js.text
+        assert "/api/api" not in cfg_js.text
         assert "groq" not in cfg_js.text.lower()
 
         pub_cfg = client.get("/api/public-config")
@@ -179,10 +180,15 @@ def test_vercel_static_build_outputs_lightweight_frontend_under_limit():
     node_bin = shutil.which("node") or str(
         Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "nodejs" / "node.exe"
     )
-    if not Path(node_bin).is_file():
-        return
+    assert Path(node_bin).is_file(), "Node.js is required to test scripts/build_vercel.mjs"
 
-    env = dict(os.environ, BACKEND_API_URL="https://pagewise-api.onrender.com/")
+    # Also verify BACKEND_URL fallback and stripping of accidental /api suffix & missing scheme
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"BACKEND_API_URL", "PAGEWISE_BACKEND_URL", "NEXT_PUBLIC_API_URL", "VITE_API_BASE_URL", "API_BASE_URL"}
+    }
+    env["BACKEND_URL"] = "pagewise-api.onrender.com/api/"
     res = subprocess.run(
         [node_bin, str(PROJECT_ROOT / "scripts" / "build_vercel.mjs")],
         cwd=str(PROJECT_ROOT),
@@ -203,8 +209,9 @@ def test_vercel_static_build_outputs_lightweight_frontend_under_limit():
         assert (out_dir / "login.html").is_file()
         assert (out_dir / "verify-otp.html").is_file()
         assert (out_dir / "dashboard.html").is_file()
-        assert (out_dir / "app-config.js").read_text(encoding="utf-8").strip().endswith(";")
-        assert "https://pagewise-api.onrender.com" in (out_dir / "app-config.js").read_text(encoding="utf-8")
+        cfg_text = (out_dir / "app-config.js").read_text(encoding="utf-8")
+        assert cfg_text.strip().endswith(";")
+        assert '"backendUrl":"https://pagewise-api.onrender.com"' in cfg_text
 
         pub = json.loads((out_dir / "api" / "public-config").read_text(encoding="utf-8"))
         assert pub["backend_url"] == "https://pagewise-api.onrender.com"

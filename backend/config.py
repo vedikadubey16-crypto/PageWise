@@ -224,7 +224,17 @@ class Settings(BaseSettings):
         )
     @property
     def normalized_backend_api_url(self) -> str:
-        return (self.backend_api_url or "").strip().rstrip("/")
+        raw = (self.backend_api_url or "").strip()
+        if not raw:
+            return ""
+        if not raw.lower().startswith(("http://", "https://")):
+            is_local = raw.lower().startswith(("localhost", "127.0.0.1"))
+            raw = f"{'http' if is_local else 'https'}://{raw}"
+        raw = raw.rstrip("/")
+        for suffix in ("/api/auth", "/api"):
+            if raw.lower().endswith(suffix):
+                raw = raw[: -len(suffix)].rstrip("/")
+        return raw
 
     @property
     def parsed_cors_origins(self) -> list[str]:
