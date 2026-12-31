@@ -19,6 +19,16 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.cache/
+.huggingface/
+hf_cache/
+htmlcov/
+.coverage
+/dist/
+/build/
+*.egg-info/
+*.ipynb
+*.bak
 /data/
 /chroma_db/
 /tests/

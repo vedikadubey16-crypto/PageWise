@@ -25,6 +25,7 @@ _DEFAULT_BATCH_SIZE = 8
 def _configure_runtime_env() -> None:
     """Configure Hugging Face cache and low-overhead tokenizer/telemetry settings."""
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     settings = get_settings()
     if settings.is_vercel:
