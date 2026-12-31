@@ -1,90 +1,168 @@
-# PageWise — AI-Powered PDF Learning and Document Assistant
+# PageWise 📚
+### AI-Powered PDF Learning Assistant
 
-PageWise is a full-stack Retrieval-Augmented Generation (RAG) web application that transforms uploaded PDF documents into interactive learning workspaces with grounded Q&A, page-level citations, batch map-reduce summarization, and structured key concept extraction.
+PageWise is a PDF-based AI learning assistant built using **Retrieval-Augmented Generation (RAG)**. It allows users to upload PDFs, ask questions, and receive answers grounded in the uploaded documents.
 
-## Features
+The main focus of this project is implementing the complete RAG pipeline — from PDF processing and embedding generation to semantic retrieval and answer generation.
 
-- **PDF Upload & Processing Pipeline**:
-  - Upload, inspect, replace, and delete PDFs with live status tracking (`pending` → `extracting` → `chunking` → `embedding` → `indexed`).
-  - Page-by-page extraction via **PyMuPDF**, text cleaning, chunking with **LangChain** `RecursiveCharacterTextSplitter`, dense embeddings via **Sentence Transformers** (`all-MiniLM-L6-v2`), and persistent storage in **ChromaDB** with `document_name`, `page_number`, `chunk_id`, and `session_id` metadata.
-- **Session Isolation**:
-  - Every browser session uses a distinct `session_id` (`X-Session-ID`) enforced across disk storage and ChromaDB metadata filters so documents never leak between sessions.
-- **RAG-Based Document Summarization**:
-  - Controlled batch map-reduce summarization pipeline (`complete`, `section`, `short`, `detailed`, `important_points`) with Markdown export.
-- **Chat With Your PDF**:
-  - Multi-turn conversational Q&A grounded strictly in retrieved document chunks, with follow-up query contextualization, expandable source page citations, and explicit refusal when the PDF lacks sufficient information.
-- **Key Concepts & Important Points**:
-  - Batch RAG extraction of important topics, key concepts with definitions, terminology, and main takeaways with page references.
+---
 
-## Project Structure
+## 🔍 RAG Architecture
 
-```text
-PageWise/
-├── backend/
-│   ├── main.py                  # FastAPI entrypoint
-│   ├── config.py                # Environment configuration (.env)
-│   ├── dependencies.py          # Session validation & document ownership guards
-│   ├── models/schemas.py        # Pydantic schemas
-│   ├── routes/                  # health, upload, chat, summary
-│   ├── services/                # pdf_processor, embedding_manager, vector_store,
-│   │                            # retriever, llm_client, rag_pipeline, summarizer, session_store
-│   └── utils/text_utils.py      # Text cleaning, batching, JSON parsing
-├── frontend/
-│   ├── app.py                   # Streamlit entrypoint
-│   ├── api_client.py            # FastAPI HTTP client (migration seam for React)
-│   ├── styles.py                # Educational SaaS styling
-│   └── components/              # sidebar, dashboard, documents, summary, chat, concepts, settings
-├── tests/                       # Automated pytest suite
-├── .env.example
-├── requirements.txt
-└── README.md
+PageWise follows two major stages: **Document Indexing** and **Retrieval & Generation**.
+
+```mermaid
+flowchart TD
+    A["📄 PDF Upload"] --> B["Text Extraction"]
+    B --> C["Text Chunking"]
+    C --> D["Embedding Generation"]
+    D --> E[("ChromaDB")]
+
+    F["💬 User Query"] --> G["Query Embedding"]
+    G --> H["Similarity Search"]
+    E --> H
+    H --> I["Relevant Chunks"]
+    I --> J["Prompt Construction"]
+    J --> K["Groq LLM"]
+    K --> L["Grounded Answer + Page References"]
+
+    style E fill:#e9ddff,stroke:#805ad5,color:#30204a
+    style K fill:#e9ddff,stroke:#805ad5,color:#30204a
+    style L fill:#dcfce7,stroke:#16a34a,color:#14532d
 ```
 
-## Setup & Running Locally
+## ⚙️ How the RAG Pipeline Works
 
-### 1. Create Virtual Environment & Install Dependencies
+### 1. Document Processing
+
+PDF text is extracted page by page using **PyMuPDF** and prepared for further processing.
+
+```mermaid
+flowchart LR
+    A["PDF"] --> B["PyMuPDF"]
+    B --> C["Text Extraction"]
+    C --> D["Preprocessing"]
+    D --> E["Clean Text"]
+```
+
+### 2. Chunking & Embeddings
+
+The extracted text is divided into smaller, overlapping chunks. Each chunk is converted into a dense vector using Sentence Transformers.
+
+```mermaid
+flowchart TD
+    A["Extracted Text"] --> B["Text Splitter"]
+    B --> C["Chunk 1"]
+    B --> D["Chunk 2"]
+    B --> E["Chunk 3"]
+    C --> F["all-MiniLM-L6-v2"]
+    D --> F
+    E --> F
+    F --> G["Dense Vector Embeddings"]
+```
+
+| Configuration | Value |
+|---|---|
+| Chunk Size | 1000 |
+| Chunk Overlap | 200 |
+| Embedding Model | all-MiniLM-L6-v2 |
+
+### 3. Vector Storage & Retrieval
+
+Embeddings and their associated document information are stored in **ChromaDB**. When a question is asked, its embedding is compared with stored vectors to retrieve relevant chunks.
+
+```mermaid
+flowchart TD
+    A["User Question"] --> B["Query Embedding"]
+    B --> C["ChromaDB Search"]
+    D[("Stored Vectors")] --> C
+    C --> E["Similarity Matching"]
+    E --> F["Top-K Relevant Chunks"]
+    F --> G["Retrieved Context"]
+```
+
+### 4. Answer Generation
+
+The retrieved context and user question are passed to the Groq language model through a RAG prompt.
+
+```mermaid
+flowchart LR
+    A["User Question"] --> C["RAG Prompt"]
+    B["Retrieved Context"] --> C
+    C --> D["Groq LLM"]
+    D --> E["Document-Grounded Answer"]
+```
+
+The prompt instructs the model to answer using the provided document context and indicate when sufficient information is unavailable.
+
+### 5. Document Summarization
+
+PageWise also supports document summarization using a batch-based Map-Reduce approach.
+
+```mermaid
+flowchart TD
+    A["Document Chunks"] --> B["Map: Batch Summaries"]
+    B --> C["Reduce: Combine Summaries"]
+    C --> D["Final Summary"]
+```
+
+---
+
+## 🛠️ Tech Stack
+
+| Component | Technology |
+|---|---|
+| Backend | Python, FastAPI |
+| PDF Processing | PyMuPDF |
+| Text Splitting | LangChain |
+| Embeddings | Sentence Transformers |
+| Embedding Model | all-MiniLM-L6-v2 |
+| Vector Database | ChromaDB |
+| LLM | Groq |
+| Database & Authentication | Supabase |
+
+---
+
+## 🚀 Run Locally
+
+**1. Clone the repository**
 
 ```bash
+git clone https://github.com/vedikadubey16-crypto/PageWise.git
+cd PageWise
+```
+
+**2. Create and activate virtual environment**
+
+```powershell
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
+.venv\Scripts\Activate.ps1
 ```
 
-### 2. Configure Environment Variables
-
-Copy `.env.example` to `.env` and add your Groq API key:
+**3. Install dependencies**
 
 ```bash
-cp .env.example .env
+pip install -e .
 ```
 
-Edit `.env`:
+**4. Configure environment variables**
 
-```env
-GROQ_API_KEY=your_actual_groq_api_key
-GROQ_MODEL=llama-3.3-70b-versatile
-```
+Create a `.env` file using `.env.example` and add the required API credentials.
 
-### 3. Start the Backend (FastAPI)
+**5. Start the backend**
 
 ```bash
-uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
-### 4. Start the Frontend (Streamlit)
+API documentation: `http://127.0.0.1:8001/docs`
 
-In a second terminal (with the same virtual environment activated):
+---
 
-```bash
-streamlit run frontend/app.py
-```
+## 🎯 Project Focus
 
-## Running Tests
+PageWise explores the practical implementation of RAG by connecting document processing, semantic embeddings, vector search, and LLM-based generation into one workflow.
 
-```bash
-pytest tests/ -v
-```
+**From PDF to embeddings, from retrieval to grounded answers — the core of PageWise is RAG.**
+
+[View Repository on GitHub](https://github.com/vedikadubey16-crypto/PageWise)
