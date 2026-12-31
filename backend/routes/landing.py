@@ -1,14 +1,19 @@
 """Public landing page, auth screens, protected dashboard shell, and legal static routes."""
 
-from fastapi import APIRouter, Cookie, Depends, Request
+import logging
+from pathlib import Path
+
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from backend.config import PROJECT_ROOT, get_settings
+from backend.config import PROJECT_ROOT, get_settings, resolve_project_path
 from backend.dependencies import SESSION_COOKIE_NAME, get_optional_authenticated_user
 from backend.models.auth_schemas import UserPublic
 
-LANDING_DIR = PROJECT_ROOT / "landing"
-APP_UI_DIR = PROJECT_ROOT / "app_ui"
+logger = logging.getLogger("pagewise.landing")
+
+LANDING_DIR = resolve_project_path("landing")
+APP_UI_DIR = resolve_project_path("app_ui")
 
 router = APIRouter(tags=["landing"])
 
@@ -16,6 +21,37 @@ _NO_STORE_HEADERS = {
     "Cache-Control": "no-store, no-cache, must-revalidate",
     "Pragma": "no-cache",
 }
+
+
+def _resolve_html_file(directory: Path, filename: str) -> Path:
+    """Resolve an HTML asset from its configured directory or verified bundle roots."""
+    target = directory / filename
+    if target.is_file():
+        return target
+    fallback = resolve_project_path(directory.name, filename)
+    if fallback.is_file():
+        return fallback
+    logger.error(
+        "Missing frontend HTML file '%s' (checked %s, PROJECT_ROOT=%s, dir_exists=%s)",
+        filename,
+        target,
+        PROJECT_ROOT,
+        directory.exists(),
+    )
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail=f"Frontend asset '{directory.name}/{filename}' is not available.",
+    )
+
+
+def _serve_html_file(
+    directory: Path,
+    filename: str,
+    *,
+    headers: dict[str, str] | None = None,
+) -> FileResponse:
+    target = _resolve_html_file(directory, filename)
+    return FileResponse(target, media_type="text/html", headers=headers)
 
 
 def _clear_stale_session_cookie(response: FileResponse | RedirectResponse, request: Request) -> None:
@@ -33,19 +69,19 @@ def _clear_stale_session_cookie(response: FileResponse | RedirectResponse, reque
 @router.get("/", include_in_schema=False)
 def serve_landing_page():
     """Serve the PageWise main public landing page."""
-    return FileResponse(LANDING_DIR / "index.html", media_type="text/html")
+    return _serve_html_file(LANDING_DIR, "index.html")
 
 
 @router.get("/privacy", include_in_schema=False)
 def serve_privacy_page():
     """Serve the PageWise Privacy Policy page."""
-    return FileResponse(LANDING_DIR / "privacy.html", media_type="text/html")
+    return _serve_html_file(LANDING_DIR, "privacy.html")
 
 
 @router.get("/terms", include_in_schema=False)
 def serve_terms_page():
     """Serve the PageWise Terms of Service page."""
-    return FileResponse(LANDING_DIR / "terms.html", media_type="text/html")
+    return _serve_html_file(LANDING_DIR, "terms.html")
 
 
 @router.get("/login", include_in_schema=False)
@@ -57,7 +93,7 @@ def serve_login_page(
     """Serve the PageWise Login / Sign Up screen (redirect to /dashboard only for valid active sessions)."""
     if user is not None:
         return RedirectResponse(url="/dashboard", status_code=303, headers=_NO_STORE_HEADERS)
-    resp = FileResponse(APP_UI_DIR / "login.html", media_type="text/html", headers=_NO_STORE_HEADERS)
+    resp = _serve_html_file(APP_UI_DIR, "login.html", headers=_NO_STORE_HEADERS)
     if pagewise_session:
         _clear_stale_session_cookie(resp, request)
     return resp
@@ -66,7 +102,7 @@ def serve_login_page(
 @router.get("/verify-otp", include_in_schema=False)
 def serve_verify_otp_page():
     """Serve the PageWise Email OTP Verification screen."""
-    return FileResponse(APP_UI_DIR / "verify-otp.html", media_type="text/html", headers=_NO_STORE_HEADERS)
+    return _serve_html_file(APP_UI_DIR, "verify-otp.html", headers=_NO_STORE_HEADERS)
 
 
 @router.get("/dashboard", include_in_schema=False)
@@ -81,7 +117,7 @@ def serve_dashboard_page(
         if pagewise_session:
             _clear_stale_session_cookie(resp, request)
         return resp
-    return FileResponse(APP_UI_DIR / "dashboard.html", media_type="text/html", headers=_NO_STORE_HEADERS)
+    return _serve_html_file(APP_UI_DIR, "dashboard.html", headers=_NO_STORE_HEADERS)
 
 
 @router.get("/api/public-config")

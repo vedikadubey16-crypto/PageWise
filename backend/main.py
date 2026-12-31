@@ -16,7 +16,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
     os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
 
-from backend.config import PROJECT_ROOT, get_settings
+from backend.config import PROJECT_ROOT, get_settings, resolve_project_path
 from backend.database.supabase_client import (
     SupabaseConfigurationError,
     SupabaseConnectionError,
@@ -122,13 +122,21 @@ def create_app() -> FastAPI:
     app.include_router(summary_router)
     app.include_router(landing_router)
 
-    landing_assets = PROJECT_ROOT / "landing" / "assets"
-    if landing_assets.exists():
-        app.mount("/landing/assets", StaticFiles(directory=str(landing_assets)), name="landing-assets")
+    landing_index = resolve_project_path("landing", "index.html")
+    if not landing_index.is_file():
+        logger.warning("Landing index file not found at startup: %s", landing_index)
 
-    app_ui_assets = PROJECT_ROOT / "app_ui" / "assets"
-    if app_ui_assets.exists():
+    landing_assets = resolve_project_path("landing", "assets")
+    if landing_assets.is_dir():
+        app.mount("/landing/assets", StaticFiles(directory=str(landing_assets)), name="landing-assets")
+    else:
+        logger.warning("Landing static assets directory missing: %s", landing_assets)
+
+    app_ui_assets = resolve_project_path("app_ui", "assets")
+    if app_ui_assets.is_dir():
         app.mount("/app-ui/assets", StaticFiles(directory=str(app_ui_assets)), name="app-ui-assets")
+    else:
+        logger.warning("App UI static assets directory missing: %s", app_ui_assets)
 
     return app
 

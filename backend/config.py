@@ -13,6 +13,26 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
+
+def resolve_project_path(*parts: str) -> Path:
+    """Resolve a repository-relative path reliably across local and Vercel runtimes."""
+    candidates: list[Path] = [PROJECT_ROOT]
+    vercel_task_root = Path("/var/task")
+    if vercel_task_root not in candidates:
+        candidates.append(vercel_task_root)
+    try:
+        cwd = Path.cwd().resolve()
+        if cwd not in candidates:
+            candidates.append(cwd)
+    except OSError:
+        pass
+
+    for root in candidates:
+        candidate = root.joinpath(*parts)
+        if candidate.exists():
+            return candidate
+    return PROJECT_ROOT.joinpath(*parts)
+
 _AUTH_SECRET_PLACEHOLDERS = {
     "",
     "your_auth_secret_key",
